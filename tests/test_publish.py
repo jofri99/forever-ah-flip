@@ -389,6 +389,27 @@ def test_usual_price_forgets_what_is_older_than_a_week(settings: Settings, tmp_p
     assert meta["usual_days"] == 7
 
 
+def test_resets_are_counted_and_timed(settings: Settings, tmp_path: Path) -> None:
+    # Dasselbe Beispiel wie in web/src/lib/resets.test.ts: je Stunde Preis, angebotene Menge, verschwunden.
+    # Item 100: 225 der 272 Stueck sind weg, der Preis steht beim Dreizehnfachen - und haelt drei Stunden.
+    reset = [(88, 419, 3), (89, 272, 42), (1200, 466, 225), (1200, 545, 0), (1000, 273, 336),
+             (800, 584, 5), (590, 741, 17), (580, 688, 95), (300, 700, 60)]
+    # Item 300: ein Angebot zu 100 in einem Markt bei 1390 wird weggekauft. Der Preis springt
+    # zurueck, aber von 739 Stueck sind nur 17 verschwunden: kein Reset.
+    snipe = [(1390, 619, 8), (100, 739, 13), (1294, 877, 17), (1290, 928, 121)] + [(1290, 928, 10)] * 5
+    start = dt.datetime(2026, 11, 14, 0, 0, 0)
+    for hour, (a, b) in enumerate(zip(reset, snipe)):
+        ts = start + dt.timedelta(hours=hour)
+        write_items(settings, ts, [(100, "commodity", 1, a[1], a[0], a[0]), (300, "commodity", 1, b[1], b[0], b[0])])
+        write_sales(settings, ts, [(100, "commodity", 1, a[2], 0), (300, "commodity", 1, b[2], 0)])
+
+    out = tmp_path / "site"
+    publish.build(settings, out_dir=out)
+    assert query(out / publish.MARKET, "SELECT item_id, resets_seen, reset_hold_hours FROM FILE ORDER BY item_id") == [
+        (100, 1, 3.0), (300, 0, None),
+    ]
+
+
 def test_trend_tells_a_steady_decline_from_a_dip(settings: Settings, tmp_path: Path) -> None:
     # Vier Tage, stuendlich. Item 100 verliert jeden Tag 5 %. Item 300 steht still und
     # bricht erst in den letzten drei Stunden ein. Item 500 gibt es erst seit zehn Stunden.

@@ -60,6 +60,15 @@ USUAL_MIN_POINTS = 24
 # Ein Trend braucht mehr Geschichte als ein Median: so viele Staende ueber so viele Tage.
 TREND_MIN_POINTS = 48
 TREND_MIN_DAYS = 3
+# Ein Reset: der guenstigste Preis springt zwischen zwei Staenden mindestens um RESET_JUMP,
+# waehrend mindestens der Anteil RESET_GONE der vorher angebotenen Stueck verschwindet. Er
+# haelt, solange der Preis nicht unter RESET_HOLD_AT des neuen faellt. Dieselbe Regel wie in
+# web/src/lib/resets.ts - dort fuer ein Item aus seinem Verlauf, hier fuer alle auf einmal.
+RESET_JUMP = 1.5
+RESET_GONE = 0.5
+RESET_MIN_UNITS = 5
+RESET_MAX_GAP = 3 * 3600
+RESET_HOLD_AT = 0.8
 # So viele Haendler je Item reichen der Anzeige; wie viele es insgesamt sind, steht daneben.
 VENDORS_PER_ITEM = 3
 
@@ -260,6 +269,55 @@ def _build_hourly(con: duckdb.DuckDBPyConnection, since: dt.datetime) -> int:
     return con.execute("SELECT count(*) FROM hourly").fetchone()[0]
 
 
+def _build_resets(con: duckdb.DuckDBPyConnection) -> int:
+    """Je Item: wie viele Resets der Verlauf zeigt und wie lange der neue Preis im Mittel hielt.
+
+    Ob aufgekauft oder zurueckgezogen wurde, laesst sich nicht unterscheiden - beides hebt
+    den Preis. Ein einzelnes billiges Angebot, das weggekauft wird, zaehlt nicht: dabei
+    verschwindet kaum Menge. Haelt ein Reset am Ende des Verlaufs noch, zaehlt die Zeit bis dahin.
+    """
+    con.execute(
+        f"""
+        CREATE OR REPLACE TEMP TABLE resets AS
+        WITH p AS (
+            SELECT item_id, kind, ts, min_price, quantity, qty_sold,
+                   lag(ts) OVER w        AS prev_ts,
+                   lag(min_price) OVER w AS prev_price,
+                   lag(quantity) OVER w  AS prev_quantity,
+                   max(ts) OVER (PARTITION BY item_id, kind) AS last_ts
+            FROM hourly WHERE min_price > 0
+            WINDOW w AS (PARTITION BY item_id, kind ORDER BY ts)
+        ),
+        j AS (
+            SELECT *, coalesce(
+                       ts - prev_ts <= {RESET_MAX_GAP}
+                       AND min_price >= prev_price * {RESET_JUMP}
+                       AND prev_quantity >= {RESET_MIN_UNITS}
+                       AND coalesce(qty_sold, 0) >= prev_quantity * {RESET_GONE},
+                   false) AS jump
+            FROM p
+        ),
+        -- Springt der Preis im naechsten Stand gleich noch einmal, zaehlt erst dieser Stand.
+        tops AS (
+            SELECT item_id, kind, ts, min_price, last_ts
+            FROM (SELECT *, lead(jump) OVER (PARTITION BY item_id, kind ORDER BY ts) AS next_jump FROM j)
+            WHERE jump AND NOT coalesce(next_jump, false)
+        ),
+        held AS (
+            SELECT t.item_id, t.kind, t.ts,
+                   (coalesce(min(l.ts), max(t.last_ts)) - t.ts) / 3600.0 AS hours
+            FROM tops t
+            LEFT JOIN p l ON l.item_id = t.item_id AND l.kind = t.kind AND l.ts > t.ts
+                         AND l.min_price < t.min_price * {RESET_HOLD_AT}
+            GROUP BY t.item_id, t.kind, t.ts
+        )
+        SELECT item_id, kind, count(*)::INTEGER AS resets_seen, median(hours)::DOUBLE AS reset_hold_hours
+        FROM held GROUP BY item_id, kind
+        """
+    )
+    return con.execute("SELECT coalesce(sum(resets_seen), 0) FROM resets").fetchone()[0]
+
+
 def _build_market(con: duckdb.DuckDBPyConnection, live_ts: int | None = None) -> int:
     """Der juengste Stand mit dem, was eine Uebersichtstabelle braucht.
 
@@ -339,11 +397,15 @@ def _build_market(con: duckdb.DuckDBPyConnection, live_ts: int | None = None) ->
                     THEN round(u.trend_fit, 2) END::DOUBLE  AS trend_fit,
                day.qty_new_24h,
                -- Nur mit dem aktuellen Stand von Blizzard: der Marktwert nach TSMs Verfahren.
-               mv.market_value
+               mv.market_value,
+               -- Wie viele Resets der Verlauf zeigt und wie viele Stunden der neue Preis im Mittel hielt.
+               coalesce(r.resets_seen, 0)::INTEGER         AS resets_seen,
+               r.reset_hold_hours
         FROM cur
         LEFT JOIN day ON day.item_id = cur.item_id AND day.kind = cur.kind
         LEFT JOIN usual u ON u.item_id = cur.item_id
         LEFT JOIN mv ON mv.item_id = cur.item_id
+        LEFT JOIN resets r ON r.item_id = cur.item_id AND r.kind = cur.kind
         LEFT JOIN known k ON k.item_id = cur.item_id AND k.status = 200
         LEFT JOIN fdb_details fd ON fd.item_id = cur.item_id
         LEFT JOIN fdb_list fl ON fl.item_id = cur.item_id
@@ -521,6 +583,7 @@ def build(
         _load_local_list(con, settings)
         _empty_live(con)
         live_ts = _load_live(con, settings, house, client) if client is not None else None
+        _build_resets(con)
         market_rows = _build_market(con, live_ts)
 
         store.write_parquet(

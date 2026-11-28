@@ -359,7 +359,7 @@ aktuelle.
 | Datei | Inhalt |
 |---|---|
 | `hourly.parquet` | alle Staende des Zeitfensters mit Preisen, Mengen und Verkaeufen, nach Item sortiert und in Zeilengruppen von 8192 geschnitten |
-| `market.parquet` | der juengste Stand, eine Zeile je Item, dazu Tief, Hoch, Veraenderung, Verkaeufe und Neueinstellungen der letzten 24 Stunden, der uebliche Preis, der Trend und - mit Preisleiter - der Marktwert |
+| `market.parquet` | der juengste Stand, eine Zeile je Item, dazu Tief, Hoch, Veraenderung, Verkaeufe und Neueinstellungen der letzten 24 Stunden, der uebliche Preis, der Trend, die Resets im Verlauf und - mit Preisleiter - der Marktwert |
 | `ladder.parquet` | nur mit aktuellem Stand: die Preisleiter, je Item und Preis die Menge, von unten nach oben |
 | `meta.json` | Zeitraum, Anzahl Staende, Dateigroessen, von wann der aktuelle Stand ist |
 | `names.json` | Item-ID zu Name, fuer Items im Zeitfenster und im Markt |
@@ -435,7 +435,9 @@ viel Gold man hat und wie viel davon hoechstens in einen einzelnen Reset fliesse
 Item steht der lohnendste Reset, der bezahlbar ist, sich im gewaehlten Zeitraum absetzen
 laesst und mindestens 20 % Rendite bringt; das Ziel liegt knapp unter dem naechsten Angebot,
 nie mehr als 10 % ueber dem ueblichen Preis. Drei Kacheln sagen, wie viele Resets zusammen
-ins Gold passen. Drei Marken warnen:
+ins Gold passen. Die Spalte *Resets held* sagt, wie lange der Preis nach frueheren Resets des
+Items oben blieb und wie viele es waren (`reset_hold_hours`, `resets_seen`) - rot, wenn das
+kuerzer ist, als dieser Reset zum Verkaufen braucht. Drei Marken warnen:
 
 - **Refills fast**: das Item gehoert zum Viertel des Markts, in dem je verkauftem Stueck am
   meisten neu eingestellt wird. Gemessen wird am Markt selbst, weil ueberall mehr eingestellt
@@ -491,6 +493,8 @@ blaettern, Doppelklick oder Enter oeffnet die Vollseite. Dort steht alles:
   Verkaufen hatte; der Rechner der Preisleiter stellt sie neben die Dauer des eigenen
   Abverkaufs. Aufgekauft und zurueckgezogen sehen in den Daten gleich aus. Ein einzelnes
   billiges Angebot, das weggekauft wird, zaehlt nicht: dabei verschwindet kaum Menge.
+  `publish` rechnet dieselbe Regel fuer alle Items und schreibt Zahl und Haltedauer nach
+  `market.parquet`; ein Test auf jeder Seite prueft dasselbe Beispiel.
 - Die Heatmap: Wochentag mal Stunde in Ortszeit, umschaltbar zwischen Preis gegenueber dem
   ueblichen Preis und verkaufter Menge. Sie rechnet aus dem Verlauf des Zeitfensters; mit 14
   Tagen hat jede Stunde zwei Stichproben, mit `publish --days 28` vier.

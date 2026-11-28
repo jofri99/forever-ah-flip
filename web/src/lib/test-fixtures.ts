@@ -29,6 +29,8 @@ export function marketRow(partial: Partial<MarketRow> & Pick<MarketRow, "item_id
     trend_fit: null,
     qty_new_24h: null,
     market_value: null,
+    resets_seen: 0,
+    reset_hold_hours: null,
     ...partial,
   }
 }

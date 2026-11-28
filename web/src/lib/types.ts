@@ -43,6 +43,9 @@ export interface MarketRow {
   qty_new_24h: number | null
   /** Marktwert des aktuellen Stands nach TSMs Verfahren. Nur mit Preisleiter. */
   market_value: number | null
+  /** Wie viele Resets der Verlauf zeigt, und wie viele Stunden der neue Preis im Mittel hielt. */
+  resets_seen: number
+  reset_hold_hours: number | null
 }
 
 /** Eine Zeile aus hourly.parquet, auf die Spalten des Diagramms beschraenkt. */

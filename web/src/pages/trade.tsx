@@ -19,12 +19,34 @@ import { Count, Dash, Money, Profit, Share } from "@/components/money"
 import { CountNote, Empty, FilterBar, PageHeader, SearchInput } from "@/components/page"
 import { GoldField, HorizonField } from "@/components/assumptions"
 import { useApp } from "@/lib/app"
-import { formatDays, formatInt } from "@/lib/format"
+import { formatDays, formatHours, formatInt } from "@/lib/format"
 import { matches } from "@/lib/rows"
 import { isDowntrend, isFalling, refillsFast } from "@/lib/trade"
 import type { Plan } from "@/lib/trade"
+import type { MarketRow } from "@/lib/types"
 
 const Days = ({ value }: { value: number | null }) => (value == null ? <Dash /> : <>{formatDays(value)}</>)
+
+/**
+ * Wie lange fruehere Resets des Items gehalten haben. Rot, wenn das kuerzer ist, als
+ * dieser Reset zum Verkaufen braucht.
+ */
+function PastResets({ row, days }: { row: MarketRow | undefined; days: number | null }) {
+  if (!row?.resets_seen || row.reset_hold_hours == null) return <Dash />
+  const short = days != null && days * 24 > row.reset_hold_hours
+  return (
+    <span
+      className={short ? "text-down" : undefined}
+      title={
+        `${row.resets_seen} reset${row.resets_seen === 1 ? "" : "s"} in the stored history; the new price held for ` +
+        `${row.resets_seen === 1 ? "" : "a median of "}${formatHours(row.reset_hold_hours)}` +
+        (short ? " – less time than this reset needs to sell" : "")
+      }
+    >
+      {formatHours(row.reset_hold_hours)} <span className="text-muted-foreground">· {row.resets_seen}×</span>
+    </span>
+  )
+}
 
 function NoLadder() {
   return (
@@ -190,6 +212,14 @@ export function ResetPage() {
       { key: "ret", label: "Return", numeric: true, width: 90, value: (p) => p.ret, cell: (p) => <Share value={p.ret} /> },
       { key: "days", label: "Sells in", numeric: true, width: 90, value: (p) => p.days, cell: (p) => <Days value={p.days} /> },
       { key: "refill", label: "Refills in", numeric: true, width: 100, value: (p) => p.refill, cell: (p) => <Days value={p.refill} /> },
+      {
+        key: "held",
+        label: "Resets held",
+        numeric: true,
+        width: 120,
+        value: (p) => app.rows.get(p.itemId)?.reset_hold_hours,
+        cell: (p) => <PastResets row={app.rows.get(p.itemId)} days={p.days} />,
+      },
     ],
     [app, portfolio],
   )
@@ -209,7 +239,8 @@ export function ResetPage() {
         above the usual price. Shown per item is the most profitable reset your gold allows that sells within the
         time you give it and returns at least 20%. “Refills fast” marks the quarter of items where most new units
         arrive per unit sold; a falling arrow marks a price that fell 30% or more in a day, “Downtrend” one that
-        has been falling steadily for days.
+        has been falling steadily for days. “Resets held” is how long the price stayed up after earlier resets of
+        the item, and how many there were – red when that is less time than this reset needs to sell.
       </PageHeader>
       <FilterBar>
         <GoldField />
@@ -249,7 +280,7 @@ export function ResetPage() {
         columns={columns}
         itemOf={(p) => p.itemId}
         initialSort={{ key: "profit", dir: -1 }}
-        minWidth={1120}
+        minWidth={1240}
         emptyText="No reset fits these settings."
       />
       <Hint className="mt-2">
