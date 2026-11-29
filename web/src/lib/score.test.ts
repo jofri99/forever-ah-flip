@@ -9,7 +9,7 @@ const a = DEFAULT_ASSUMPTIONS // 10 % Anteil, 3 Tage, 500 Gold
 const levels = { typical: 3, fast: 4 }
 
 // Ueblich ein Gold, 100 verkauft am Tag, und in den letzten 24 Stunden stand der Preis noch dort.
-const row = marketRow({ item_id: 1, usual_price: 10_000, qty_sold_24h: 100, high_24h: 10_000 })
+const row = marketRow({ item_id: 1, usual_price: 10_000, qty_sold_24h: 100, median_24h: 10_000 })
 // 30 Stueck zum halben Preis; was darueber liegt, bringt nach der Gebuehr kaum noch etwas.
 const tiers: Tier[] = [
   [5_000, 30],
@@ -59,15 +59,17 @@ describe("Kauf-Score", () => {
   })
 
   it("wertet einen Preis ab, der schon den ganzen Tag tief steht", () => {
-    expect(buyScore({ ...row, high_24h: 7_500 }, tiers, a, levels)).toMatchObject({ fresh: 0.5, score: 37 })
-    expect(buyScore({ ...row, high_24h: 6_000 }, tiers, a, levels).score).toBe(0)
+    expect(buyScore({ ...row, median_24h: 7_500 }, tiers, a, levels)).toMatchObject({ fresh: 0.5, score: 37 })
+    expect(buyScore({ ...row, median_24h: 6_000 }, tiers, a, levels).score).toBe(0)
+    // Ein einzelner Ausschlag nach oben aendert daran nichts: es zaehlt, wo der Preis meist stand.
+    expect(buyScore({ ...row, median_24h: 6_000, high_24h: 30_000 }, tiers, a, levels).score).toBe(0)
     // Ohne Stand aus den letzten 24 Stunden: halbe Punktzahl.
-    expect(buyScore({ ...row, high_24h: null }, tiers, a, levels).fresh).toBe(0.5)
+    expect(buyScore({ ...row, median_24h: null }, tiers, a, levels).fresh).toBe(0.5)
   })
 
   it("wertet ab, was sich im Zeitraum nicht absetzen laesst", () => {
     // Ein teures Einzelstueck, eines verkauft sich am Tag: der eigene Anteil braucht zehn Tage.
-    const rare = marketRow({ item_id: 2, usual_price: 1_000_000, qty_sold_24h: 1, high_24h: 1_000_000 })
+    const rare = marketRow({ item_id: 2, usual_price: 1_000_000, qty_sold_24h: 1, median_24h: 1_000_000 })
     const result = buyScore(rare, [[500_000, 1]], a, levels)
     expect(result.demand).toBeCloseTo(0.3)
     expect(result.score).toBe(26)

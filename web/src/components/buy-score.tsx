@@ -105,6 +105,7 @@ export function BuyScorePanel({ itemId }: { itemId: number }) {
   }
 
   const usual = row.usual_price ?? 0
+  const recent = row.median_24h ?? row.high_24h
   const deductions = [
     result.downtrend && `Downtrend ×${DOWNTREND_FACTOR}`,
     result.refillsFast && `Refills fast ×${REFILL_FACTOR}`,
@@ -139,9 +140,9 @@ export function BuyScorePanel({ itemId }: { itemId: number }) {
             : `Your ${pct(app.a.share)}% share of sales moves ${formatInt(p.units)} unit${p.units === 1 ? "" : "s"} in ${formatDays(p.days)}; you allow ${app.a.horizon} d.`}
         </Part>
         <Part label="Fresh low" value={result.fresh}>
-          {row.high_24h == null
+          {recent == null
             ? "No stored snapshot from the last 24 hours, so this counts half."
-            : `In the last 24 hours the lowest listing got up to ${moneyText(row.high_24h)}, ${pct(row.high_24h / usual)}% of usual. From ${pct(FRESH_AT)}% the low price is fresh; at ${pct(STALE_AT)}% or less the market has been sitting there.`}
+            : `For most of the last 24 hours the lowest listing stood at ${moneyText(recent)} or above, ${pct(recent / usual)}% of usual. From ${pct(FRESH_AT)}% the low price is fresh; at ${pct(STALE_AT)}% or less the market has been sitting there. A single spike does not count.`}
         </Part>
         <span>Deductions</span>
         <span className="flex flex-wrap justify-end gap-1">

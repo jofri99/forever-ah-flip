@@ -384,11 +384,12 @@ Zwei Preise und ein Trend neben dem guenstigsten Angebot:
   AuctionDB gerechnet: die guenstigsten 30 % der Stuecke, nach den ersten 15 % Schluss bei
   einem Preissprung von 20 %, Ausreisser jenseits von 1,5 Standardabweichungen weg, der Rest
   gemittelt. So zaehlt weder ein einzelnes Schnaeppchen noch eine Wand ueberteuerter Angebote.
-- Der **Trend** ist eine Gerade durch den Logarithmus des guenstigsten Angebots ueber das
-  ganze Zeitfenster. `trend_pct_day` ist ihre Steigung als Aenderung in Prozent je Tag,
-  `trend_fit` (r2, 0 bis 1) sagt, wie genau der Verlauf ihr folgt. Beides steht erst ab 48
-  Staenden ueber drei Tage da. Ein Preis, der seit Tagen gleichmaessig faellt, hat eine
-  steile Gerade, die gut passt; ein ploetzlicher Einbruch hat eine, die schlecht passt.
+- Der **Trend** ist eine Gerade durch den Logarithmus der Tagesmediane der letzten sieben
+  Tage. `trend_pct_day` ist ihre Steigung als Aenderung in Prozent je Tag, `trend_fit` (r2,
+  0 bis 1) sagt, wie genau die Tage ihr folgen. Beides steht erst da, wenn vier Tage mit je
+  sechs Staenden vorliegen. Gerechnet wird auf dem Median je Tag und nicht auf den einzelnen
+  Staenden: ein Preis, der Tag fuer Tag nachgibt, soll als Trend gelten, auch wenn Resets
+  dazwischen ausschlagen - und ein Einbruch von ein paar Stunden soll keiner sein.
 
 `sales_hours_24h` in `market.parquet` sagt, wie viele der letzten 24 Stunden durch
 Vergleiche gedeckt sind. Steht dort 6, sind die Verkaufszahlen ein Viertel der Wahrheit.
@@ -444,8 +445,8 @@ kuerzer ist, als dieser Reset zum Verkaufen braucht. Drei Marken warnen:
   als verkauft wird - jedes erneute Einstellen zaehlt mit.
 - **Fallender Pfeil**: der Preis ist in 24 Stunden um 30 % oder mehr gefallen. Der uebliche
   Preis gilt dann vielleicht nicht mehr, und ein Reset waere eine Wette auf seine Rueckkehr.
-- **Downtrend**: der Preis faellt ueber das ganze Zeitfenster um 3 % am Tag oder mehr, und
-  zwar stetig (`trend_fit` ab 0,5). Dann ist ein Angebot weit unter dem ueblichen Preis kein
+- **Downtrend**: der Tagesmedian faellt ueber die letzten sieben Tage um 3 % am Tag oder mehr,
+  und zwar stetig (`trend_fit` ab 0,5). Dann ist ein Angebot weit unter dem ueblichen Preis kein
   Ausreisser nach unten, sondern der naechste Schritt abwaerts - der uebliche Preis ist nur
   die Mitte einer fallenden Linie. Buy low laesst solche Items weg, solange *Hide downtrends*
   an ist; die Startseite und die Zahl in der Navigation zaehlen sie nie mit.
@@ -467,12 +468,14 @@ Anteil an den Verkaeufen im Zeitraum absetzt, und nie mehr, als das Gold hergibt
 | **Marge** | 100 % Rendite, also gekauft fuer weniger als die Haelfte des ueblichen Preises | kein Gewinn |
 | **Gewinn** | 20 % des eigenen Golds, mindestens 10 Gold; dazwischen logarithmisch | 50 Silber |
 | **Absatz** | der eigene Anteil setzt die Stueckzahl im Zeitraum ab | keine Verkaeufe |
-| **Frische** | das guenstigste Angebot stand in 24 Stunden noch bei 90 % des ueblichen Preises | es kam nicht ueber 60 % |
+| **Frische** | das guenstigste Angebot stand in den letzten 24 Stunden meist bei 90 % des ueblichen Preises oder darueber | es stand meist bei 60 % oder darunter |
 
 Marge und Gewinn zaehlen gemeinsam: viel Rendite auf ein paar Kupfer ist so wenig wert wie ein
 grosser Betrag mit hauchduenner Marge. Absatz und Frische sind Bedingungen - fehlt eine, hilft
 der Rest nicht. Die Frische trennt den frischen Ausreisser vom Markt, der schon laenger tief
-steht: ein Schnaeppchen, das seit einem Tag niemand will, ist keines. Abzuege gibt es fuer
+steht: ein Schnaeppchen, das seit einem Tag niemand will, ist keines. Gemessen wird am Median
+der 24 Stunden (`median_24h`), nicht am Hoch - sonst machte ein einzelner Reset einen Preis
+frisch, der seit Tagen tief steht. Abzuege gibt es fuer
 einen Abwaertstrend (mal 0,25) und fuer schnellen Nachschub (mal 0,8). Ab 70 heisst der Score
 *Strong*, ab 40 *Decent*, ab 15 *Thin*, darunter *Skip*. Er haengt an den Annahmen und am
 eingetragenen Gold und aendert sich mit ihnen.

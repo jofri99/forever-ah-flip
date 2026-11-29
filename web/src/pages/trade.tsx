@@ -123,7 +123,7 @@ export function LowPage() {
         Listings well below what the item usually costs. The usual price is the median of the lowest listing over
         the last {app.meta.usual_days ?? 7} days; what it cost before that does not count. You buy no more than
         your share of sales can move in the time you allow; profit assumes you relist at the usual price, after
-        the 5% cut. An item that has been falling 3% a day or more, steadily across the whole history, is on a
+        the 5% cut. An item whose daily price has been falling 3% a day or more through the last week is on a
         downtrend, not at a low: those are left out unless you switch them on. The score weighs margin, profit,
         demand and how fresh the low price is; open an item to see it broken down.
       </PageHeader>

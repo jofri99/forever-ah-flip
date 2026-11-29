@@ -57,9 +57,12 @@ LADDER = "ladder.parquet"               # optional: braucht den aktuellen Stand 
 USUAL_DAYS = 7
 # Ab so vielen Staenden in diesen Tagen gilt der uebliche Preis eines Items als belastbar.
 USUAL_MIN_POINTS = 24
-# Ein Trend braucht mehr Geschichte als ein Median: so viele Staende ueber so viele Tage.
-TREND_MIN_POINTS = 48
-TREND_MIN_DAYS = 3
+# Der Trend laeuft ueber dieselben Tage wie der uebliche Preis, gerechnet auf dem Median je Tag:
+# einzelne Ausschlaege - ein Reset, ein Schnaeppchen - sollen ihn nicht verwischen. Er braucht
+# mindestens TREND_MIN_DAYS Tage mit je TREND_DAY_POINTS Staenden.
+TREND_DAYS = USUAL_DAYS
+TREND_MIN_DAYS = 4
+TREND_DAY_POINTS = 6
 # Ein Reset: der guenstigste Preis springt zwischen zwei Staenden mindestens um RESET_JUMP,
 # waehrend mindestens der Anteil RESET_GONE der vorher angebotenen Stueck verschwindet. Er
 # haelt, solange der Preis nicht unter RESET_HOLD_AT des neuen faellt. Dieselbe Regel wie in
@@ -331,27 +334,31 @@ def _build_market(con: duckdb.DuckDBPyConnection, live_ts: int | None = None) ->
         else "SELECT h.item_id, h.kind, h.ts, h.min_price, h.p25_price, h.median_price, h.n_listings, h.quantity "
              "FROM hourly h, latest WHERE h.ts = latest.ts"
     )
-    trend_known = f"u.trend_points >= {TREND_MIN_POINTS} AND u.trend_days >= {TREND_MIN_DAYS}"
+    trend_known = f"t.days >= {TREND_MIN_DAYS} AND isfinite(t.slope)"
     con.execute(
         f"""
         CREATE OR REPLACE TEMP TABLE market AS
         WITH latest AS (SELECT max(ts) AS ts FROM hourly),
         cur AS ({current}),
+        -- Das guenstigste Angebot je Item und Stand, mit dem Alter des Stands in Tagen (0 = juengster).
+        lowest AS (
+            SELECT h.item_id, (latest.ts - h.ts) / 86400.0 AS age_days, min(h.min_price) AS p
+            FROM hourly h, latest WHERE h.min_price > 0 GROUP BY h.item_id, h.ts, latest.ts
+        ),
         -- Der uebliche Preis: der Median des guenstigsten Angebots ueber die letzten USUAL_DAYS Tage.
-        -- Der Trend: eine Gerade durch den Logarithmus desselben Preises, ueber das ganze Fenster. Ihre Steigung ist die
-        -- Aenderung je Tag; trend_fit (r2) sagt, wie genau der Verlauf der Geraden folgt. Ein
-        -- stetiger Verfall hat beides, ein Ausreisser nach unten nur einen niedrigen Preis.
         usual AS (
-            SELECT item_id,
-                   round(median(p) FILTER (WHERE age_days >= -{USUAL_DAYS}))       AS usual_price,
-                   (count(*) FILTER (WHERE age_days >= -{USUAL_DAYS}))::INTEGER    AS usual_points,
-                   count(*)                          AS trend_points,
-                   regr_slope(ln(p), age_days)       AS trend_slope,
-                   regr_r2(ln(p), age_days)          AS trend_fit,
-                   max(age_days) - min(age_days)     AS trend_days
+            SELECT item_id, round(median(p)) AS usual_price, count(*)::INTEGER AS usual_points
+            FROM lowest WHERE age_days <= {USUAL_DAYS} GROUP BY item_id
+        ),
+        -- Der Trend: eine Gerade durch den Logarithmus der Tagesmediane. Ihre Steigung ist die
+        -- Aenderung je Tag; fit (r2) sagt, wie genau die Tage der Geraden folgen. Ein Preis,
+        -- der Tag fuer Tag nachgibt, hat beides - auch wenn Resets dazwischen ausschlagen.
+        trend AS (
+            SELECT item_id, regr_slope(ln(p), -day) AS slope, regr_r2(ln(p), -day) AS fit, count(*) AS days
             FROM (
-                SELECT h.item_id, (h.ts - latest.ts) / 86400.0 AS age_days, min(h.min_price) AS p
-                FROM hourly h, latest WHERE h.min_price > 0 GROUP BY h.item_id, h.ts, latest.ts
+                SELECT item_id, floor(age_days) AS day, median(p) AS p
+                FROM lowest WHERE age_days < {TREND_DAYS}
+                GROUP BY item_id, floor(age_days) HAVING count(*) >= {TREND_DAY_POINTS}
             )
             GROUP BY item_id
         ),
@@ -368,6 +375,8 @@ def _build_market(con: duckdb.DuckDBPyConnection, live_ts: int | None = None) ->
                                                  AS sales_hours_24h,
                    min(h.min_price)              AS low_24h,
                    max(h.min_price)              AS high_24h,
+                   -- Wo der Preis in den 24 Stunden meist stand: ein einzelner Ausschlag zaehlt hier nicht.
+                   median(h.min_price)           AS median_24h,
                    arg_min(h.min_price, h.ts)    AS open_24h
             FROM hourly h, latest
             WHERE h.ts > latest.ts - 86400
@@ -376,7 +385,7 @@ def _build_market(con: duckdb.DuckDBPyConnection, live_ts: int | None = None) ->
         SELECT cur.item_id, cur.kind, cur.ts,
                cur.min_price, cur.p25_price, cur.median_price, cur.n_listings, cur.quantity,
                day.snapshots_24h, day.qty_sold_24h, day.value_sold_24h, day.sales_hours_24h,
-               day.low_24h, day.high_24h, day.open_24h,
+               day.low_24h, day.high_24h, day.median_24h, day.open_24h,
                CASE WHEN day.open_24h > 0
                     THEN round((cur.min_price - day.open_24h) * 100.0 / day.open_24h, 1)
                END AS change_24h_pct,
@@ -390,11 +399,12 @@ def _build_market(con: duckdb.DuckDBPyConnection, live_ts: int | None = None) ->
                    AS vendor_buy,
                CASE WHEN u.usual_points >= {USUAL_MIN_POINTS} THEN u.usual_price END::DOUBLE AS usual_price,
                coalesce(u.usual_points, 0)::INTEGER        AS usual_points,
-               -- Aenderung des guenstigsten Angebots in Prozent je Tag, ueber das ganze Fenster.
-               CASE WHEN {trend_known} AND isfinite(u.trend_slope)
-                    THEN round((exp(u.trend_slope) - 1) * 100, 1) END::DOUBLE AS trend_pct_day,
-               CASE WHEN {trend_known} AND isfinite(u.trend_slope) AND isfinite(u.trend_fit)
-                    THEN round(u.trend_fit, 2) END::DOUBLE  AS trend_fit,
+               -- Aenderung des Tagesmedians in Prozent je Tag ueber die letzten TREND_DAYS Tage.
+               -- Aendert sich der Preis gar nicht, passt die Gerade vollkommen.
+               CASE WHEN {trend_known}
+                    THEN round((exp(t.slope) - 1) * 100, 1) END::DOUBLE AS trend_pct_day,
+               CASE WHEN {trend_known}
+                    THEN round(CASE WHEN isfinite(t.fit) THEN t.fit ELSE 1 END, 2) END::DOUBLE AS trend_fit,
                day.qty_new_24h,
                -- Nur mit dem aktuellen Stand von Blizzard: der Marktwert nach TSMs Verfahren.
                mv.market_value,
@@ -404,6 +414,7 @@ def _build_market(con: duckdb.DuckDBPyConnection, live_ts: int | None = None) ->
         FROM cur
         LEFT JOIN day ON day.item_id = cur.item_id AND day.kind = cur.kind
         LEFT JOIN usual u ON u.item_id = cur.item_id
+        LEFT JOIN trend t ON t.item_id = cur.item_id
         LEFT JOIN mv ON mv.item_id = cur.item_id
         LEFT JOIN resets r ON r.item_id = cur.item_id AND r.kind = cur.kind
         LEFT JOIN known k ON k.item_id = cur.item_id AND k.status = 200
@@ -678,6 +689,7 @@ def build(
         "window_days": days,
         # Ueber so viele Tage zaehlt der uebliche Preis.
         "usual_days": USUAL_DAYS,
+        "trend_days": TREND_DAYS,
         "first_snapshot": _iso(first_ts),
         "last_snapshot": _iso(last_ts),
         "snapshots": snapshots,

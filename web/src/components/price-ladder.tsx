@@ -33,8 +33,8 @@ function verdictText(p: Plan, row: MarketRow, app: AppValue): string {
       )
     case "downtrend":
       return (
-        `Careful. The lowest listing has been falling about ${formatRatio(-(row.trend_pct_day ?? 0))}% a day across the whole ` +
-        `history: a steady trend, not a dip. The usual ${moneyText(row.usual_price)} is the middle of a falling line, ` +
+        `Careful. The price has been falling about ${formatRatio(-(row.trend_pct_day ?? 0))}% a day through the last ` +
+        `week: a steady trend, not a dip. The usual ${moneyText(row.usual_price)} is the middle of a falling line, ` +
         `not a level the market keeps returning to. Buying here is a bet on the trend turning.`
       )
     case "refills-fast":

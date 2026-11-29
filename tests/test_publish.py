@@ -430,9 +430,28 @@ def test_trend_tells_a_steady_decline_from_a_dip(settings: Settings, tmp_path: P
         out / publish.MARKET, "SELECT trend_pct_day, trend_fit FROM FILE ORDER BY item_id"
     )
     assert falling == (-5.0, 1.0)
-    # Der Einbruch zieht die Gerade nach unten, aber der Verlauf folgt ihr nicht.
-    assert dip[0] < 0 and dip[1] < 0.2
+    # Drei Stunden Einbruch aendern keinen Tagesmedian: der Preis steht, es gibt keinen Trend.
+    assert dip == (0.0, 1.0)
     assert new == (None, None)
+
+
+def test_trend_sees_through_spikes(settings: Settings, tmp_path: Path) -> None:
+    # Sieben Tage, alle zwei Stunden. Der Preis gibt jeden Tag 8 % nach, aber jeder fuenfte Stand
+    # ist ein Ausschlag auf das Vierfache - ein Reset. Durch die einzelnen Staende passt keine
+    # Gerade; die Tagesmediane fallen gleichmaessig. So sah Frostsaber Leather aus.
+    start = dt.datetime(2026, 11, 14, 0, 0, 0)
+    base = [round(100_000 * 0.92 ** day) for day in range(7)]
+    for step in range(84):
+        price = base[step // 12] * (4 if step % 5 == 0 else 1)
+        write_items(settings, start + dt.timedelta(hours=2 * step), [(100, "commodity", 1, 1, price, price)])
+
+    out = tmp_path / "site"
+    meta = publish.build(settings, out_dir=out)
+    # Der Median der letzten 24 Stunden ist der Preis des letzten Tages, nicht der Ausschlag.
+    assert query(out / publish.MARKET, "SELECT trend_pct_day, trend_fit, median_24h, high_24h FROM FILE") == [
+        (-8.0, 1.0, float(base[6]), float(base[6] * 4)),
+    ]
+    assert meta["trend_days"] == 7
 
 
 def recipe_line(spell_id: int, name: str, item_id: int, count: int, reagents: str) -> str:

@@ -24,8 +24,8 @@ import type { MarketRow } from "@/lib/types"
 
 /** Was der Trend bedeutet: ohne genug Geschichte nichts, sonst ob der Verlauf ihm wirklich folgt. */
 function trendNote(row: MarketRow): string {
-  if (row.trend_pct_day == null || row.trend_fit == null) return "needs 3 days of history"
-  return row.trend_fit >= TREND_FIT ? "steady across the history" : "no steady direction"
+  if (row.trend_pct_day == null || row.trend_fit == null) return "needs 4 days of history"
+  return row.trend_fit >= TREND_FIT ? "day after day, last 7 days" : "no steady direction, last 7 days"
 }
 
 /**

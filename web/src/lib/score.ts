@@ -20,9 +20,9 @@ export const FULL_RETURN = 1
 export const FULL_PROFIT_SHARE = 0.2
 /** ... mindestens aber ab 10 Gold. */
 export const FULL_PROFIT_MIN = 100_000
-/** Kam der Preis in 24 Stunden nicht ueber diesen Anteil am ueblichen, steht der Markt schon laenger tief ... */
+/** Stand der Preis in den letzten 24 Stunden meist unter diesem Anteil am ueblichen, steht der Markt schon laenger tief ... */
 export const STALE_AT = 0.6
-/** ... kam er so nah heran, ist der niedrige Preis frisch. */
+/** ... stand er meist so nah daran, ist der niedrige Preis frisch. */
 export const FRESH_AT = 0.9
 export const DOWNTREND_FACTOR = 0.25
 export const REFILL_FACTOR = 0.8
@@ -115,8 +115,11 @@ export function buyScore(
   const margin = marginOf(p.ret)
   const profit = profitOf(p.profit)
   const demand = p.days == null ? 0 : clamp(a.horizon / p.days)
-  // Ohne Stand aus den letzten 24 Stunden laesst sich die Frische nicht sagen: halbe Punktzahl.
-  const fresh = row.high_24h == null ? 0.5 : clamp((row.high_24h / usual - STALE_AT) / (FRESH_AT - STALE_AT))
+  // Gemessen am Median der letzten 24 Stunden, nicht am Hoch: ein einzelner Ausschlag - ein
+  // Reset - macht einen Preis nicht frisch, der seit Tagen tief steht. Ohne Stand aus den
+  // letzten 24 Stunden laesst sich die Frische nicht sagen: halbe Punktzahl.
+  const recent = row.median_24h ?? row.high_24h
+  const fresh = recent == null ? 0.5 : clamp((recent / usual - STALE_AT) / (FRESH_AT - STALE_AT))
   const raw =
     Math.sqrt(margin * profit) *
     demand *

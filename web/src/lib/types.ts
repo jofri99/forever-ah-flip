@@ -19,6 +19,8 @@ export interface MarketRow {
   sales_hours_24h: number | null
   low_24h: number | null
   high_24h: number | null
+  /** Wo das guenstigste Angebot in den letzten 24 Stunden meist stand. Fehlt in aelteren Builds. */
+  median_24h?: number | null
   open_24h: number | null
   change_24h_pct: number | null
   /** Typ, z. B. "Recipe" oder "Armor". Fehlt, wenn keine Quelle das Item kennt. */
@@ -34,8 +36,8 @@ export interface MarketRow {
   /** Auf wie vielen Staenden der uebliche Preis beruht. */
   usual_points: number
   /**
-   * Der Trend ueber das ganze Zeitfenster: Aenderung des guenstigsten Angebots in Prozent
-   * je Tag, und wie genau der Verlauf einer Geraden folgt (0 bis 1). Fehlt bei kurzer Geschichte.
+   * Der Trend der letzten Tage (`trend_days`), gerechnet auf dem Median je Tag: Aenderung in
+   * Prozent je Tag, und wie genau die Tage einer Geraden folgen (0 bis 1). Fehlt bei kurzer Geschichte.
    */
   trend_pct_day: number | null
   trend_fit: number | null
@@ -71,6 +73,8 @@ export interface Meta {
   window_days: number
   /** Ueber so viele Tage zaehlt der uebliche Preis. Fehlt in aelteren Builds. */
   usual_days?: number
+  /** Ueber so viele Tage laeuft der Trend. Fehlt in aelteren Builds. */
+  trend_days?: number
   first_snapshot: string
   last_snapshot: string
   snapshots: number

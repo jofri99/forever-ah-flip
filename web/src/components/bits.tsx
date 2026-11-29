@@ -153,7 +153,7 @@ export function TrendBadge({ row }: { row: MarketRow | undefined }) {
     <Badge
       variant="outline"
       className={warn}
-      title={`Falling about ${formatRatio(-row.trend_pct_day)}% a day across the whole history – a trend, not a dip. The usual price is likely out of date.`}
+      title={`Falling about ${formatRatio(-row.trend_pct_day)}% a day for the last week, day after day – a trend, not a dip. The usual price is likely out of date.`}
     >
       Downtrend
     </Badge>
