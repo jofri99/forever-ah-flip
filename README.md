@@ -384,12 +384,13 @@ Zwei Preise und ein Trend neben dem guenstigsten Angebot:
   AuctionDB gerechnet: die guenstigsten 30 % der Stuecke, nach den ersten 15 % Schluss bei
   einem Preissprung von 20 %, Ausreisser jenseits von 1,5 Standardabweichungen weg, der Rest
   gemittelt. So zaehlt weder ein einzelnes Schnaeppchen noch eine Wand ueberteuerter Angebote.
-- Der **Trend** ist eine Gerade durch den Logarithmus der Tagesmediane der letzten sieben
-  Tage. `trend_pct_day` ist ihre Steigung als Aenderung in Prozent je Tag, `trend_fit` (r2,
-  0 bis 1) sagt, wie genau die Tage ihr folgen. Beides steht erst da, wenn vier Tage mit je
-  sechs Staenden vorliegen. Gerechnet wird auf dem Median je Tag und nicht auf den einzelnen
-  Staenden: ein Preis, der Tag fuer Tag nachgibt, soll als Trend gelten, auch wenn Resets
-  dazwischen ausschlagen - und ein Einbruch von ein paar Stunden soll keiner sein.
+- Der **Trend** laeuft ueber die Tagesmediane der letzten sieben Tage. Fuer jedes Paar von
+  Tagen wird die Aenderung je Tag gerechnet; `trend_pct_day` ist der Median dieser Aenderungen
+  (Theil-Sen), `trend_fit` der Anteil der Paare, die in seine Richtung laufen (0 bis 1). Beides
+  steht erst da, wenn vier Tage mit je sechs Staenden vorliegen. So gilt ein Preis, der Tag
+  fuer Tag nachgibt, als Trend - auch wenn zwischendurch Resets ausschlagen oder einer den
+  Preis einen ganzen Tag lang hochreisst. Ein Einbruch von ein paar Stunden aendert keinen
+  Tagesmedian und ist keiner.
 
 `sales_hours_24h` in `market.parquet` sagt, wie viele der letzten 24 Stunden durch
 Vergleiche gedeckt sind. Steht dort 6, sind die Verkaufszahlen ein Viertel der Wahrheit.
@@ -446,7 +447,7 @@ kuerzer ist, als dieser Reset zum Verkaufen braucht. Drei Marken warnen:
 - **Fallender Pfeil**: der Preis ist in 24 Stunden um 30 % oder mehr gefallen. Der uebliche
   Preis gilt dann vielleicht nicht mehr, und ein Reset waere eine Wette auf seine Rueckkehr.
 - **Downtrend**: der Tagesmedian faellt ueber die letzten sieben Tage um 3 % am Tag oder mehr,
-  und zwar stetig (`trend_fit` ab 0,5). Dann ist ein Angebot weit unter dem ueblichen Preis kein
+  und mindestens 70 % der Tagespaare fallen (`trend_fit` ab 0,7). Dann ist ein Angebot weit unter dem ueblichen Preis kein
   Ausreisser nach unten, sondern der naechste Schritt abwaerts - der uebliche Preis ist nur
   die Mitte einer fallenden Linie. Buy low laesst solche Items weg, solange *Hide downtrends*
   an ist; die Startseite und die Zahl in der Navigation zaehlen sie nie mit.

@@ -454,6 +454,20 @@ def test_trend_sees_through_spikes(settings: Settings, tmp_path: Path) -> None:
     assert meta["trend_days"] == 7
 
 
+def test_trend_survives_a_day_lifted_by_a_reset(settings: Settings, tmp_path: Path) -> None:
+    # Die Tagesmediane von Magister's Gloves: sechs Tage abwaerts, dann reisst ein Reset den
+    # letzten Tag hoch. Eine Gerade passt dazu schlecht; von den 21 Tagespaaren fallen trotzdem 16.
+    start = dt.datetime(2026, 11, 14, 0, 0, 0)
+    days = [120_000, 93_484, 79_998, 44_950, 49_000, 31_500, 86_900]
+    for step in range(84):
+        price = days[step // 12]
+        write_items(settings, start + dt.timedelta(hours=2 * step), [(100, "auction", 1, 1, price, price)])
+
+    out = tmp_path / "site"
+    publish.build(settings, out_dir=out)
+    assert query(out / publish.MARKET, "SELECT trend_pct_day, trend_fit FROM FILE") == [(-19.4, 0.76)]
+
+
 def recipe_line(spell_id: int, name: str, item_id: int, count: int, reagents: str) -> str:
 
     return (

@@ -48,11 +48,11 @@ describe("Verkaufspreis", () => {
   it("nennt es einen Abwaertstrend, wenn der Preis stetig faellt - nicht, wenn er nur schwankt", () => {
     const trend = (trend_pct_day: number | null, trend_fit: number | null) =>
       isDowntrend(marketRow({ item_id: 1, trend_pct_day, trend_fit }))
-    expect(trend(-7.7, 0.74)).toBe(true)
-    expect(trend(-3, 0.5)).toBe(true)
-    // Faellt zu langsam, oder die Gerade passt nicht zum Verlauf: ein Einbruch, kein Trend.
+    expect(trend(-19.4, 0.76)).toBe(true)
+    expect(trend(-3, 0.7)).toBe(true)
+    // Faellt zu langsam, oder zu wenige Tage liegen unter den Tagen davor: Schwanken, kein Trend.
     expect(trend(-2.9, 0.9)).toBe(false)
-    expect(trend(-12, 0.3)).toBe(false)
+    expect(trend(-12, 0.62)).toBe(false)
     expect(trend(4, 0.9)).toBe(false)
     expect(trend(null, null)).toBe(false)
     expect(isDowntrend(undefined)).toBe(false)

@@ -18,10 +18,10 @@ export const MIN_PROFIT = 5_000
 export const DEPOSIT_RATE = 0.3
 /** Ab diesem Rueckgang in 24 Stunden gilt ein Preis als fallend. */
 export const FALLING_PCT = -30
-/** Ab diesem Rueckgang je Tag ueber das ganze Zeitfenster ist es ein Abwaertstrend ... */
+/** Ab diesem Rueckgang des Tagesmedians je Tag ist es ein Abwaertstrend ... */
 export const TREND_PCT_DAY = -3
-/** ... wenn der Verlauf dabei mindestens so genau einer Geraden folgt. */
-export const TREND_FIT = 0.5
+/** ... wenn mindestens dieser Anteil der Tagespaare faellt: der spaetere Tag liegt unter dem frueheren. */
+export const TREND_FIT = 0.7
 /** Ab diesem Anstieg in 24 Stunden gilt ein Preis als gerade hochgeschossen. */
 export const SPIKE_PCT = 50
 

@@ -37,7 +37,8 @@ export interface MarketRow {
   usual_points: number
   /**
    * Der Trend der letzten Tage (`trend_days`), gerechnet auf dem Median je Tag: Aenderung in
-   * Prozent je Tag, und wie genau die Tage einer Geraden folgen (0 bis 1). Fehlt bei kurzer Geschichte.
+   * Prozent je Tag, und der Anteil der Tagespaare, die in diese Richtung laufen (0 bis 1).
+   * Fehlt bei kurzer Geschichte.
    */
   trend_pct_day: number | null
   trend_fit: number | null
