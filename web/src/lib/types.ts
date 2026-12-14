@@ -90,6 +90,8 @@ export interface Meta {
   crafts?: number | null
   /** Zahl der Zeilen in item_vendors.parquet - oder null ohne Abzug der Haendler. */
   item_vendors?: number | null
+  /** Zahl der Zeilen in quest_items.parquet - oder null ohne Abzug der Quests. */
+  quest_items?: number | null
   /** Zahl der Preisstufen in ladder.parquet - oder null ohne aktuellen Stand von Blizzard. */
   ladder?: number | null
   /** Von wann der aktuelle Stand ist, aus dem Preisleiter und Marktpreise stammen. */
@@ -210,6 +212,27 @@ export interface ItemVendor {
   limited_stock: number | null
   /** Wie viele erreichbare Haendler das Item insgesamt fuehren. */
   n_vendors: number
+}
+
+/**
+ * Eine Zeile aus quest_items.parquet: eine Quest, die ein Item verlangt oder mit ihm
+ * beginnt. Nur Quests, die die eigene Fraktion annehmen kann.
+ */
+export interface QuestNeed {
+  item_id: number
+  quest_id: number
+  /** Name der Quest. */
+  quest: string
+  /** objective: die Quest verlangt das Item. starts: das Item beginnt sie. */
+  role: "objective" | "starts"
+  /** Wie viele Stueck die Quest verlangt. */
+  count: number
+  level: number | null
+  required_level: number | null
+  side: "h" | "both"
+  zone: string | null
+  /** In Forever gesehen, nicht nur aus Classic uebernommen. */
+  confirmed: boolean
 }
 
 /** Eine Zeile aus ladder.parquet: eine Stufe der Preisleiter. */

@@ -39,8 +39,8 @@ from typing import Any
 
 import duckdb
 
-from . import collect, crafting, foreverdb_dump, names, store
-from .config import AH_KEEP, ROOT, UNREACHABLE_SIDE, Settings
+from . import collect, crafting, foreverdb_dump, names, quests, store
+from .config import AH_KEEP, ROOT, UNREACHABLE_QUEST_SIDE, UNREACHABLE_SIDE, Settings
 
 HOURLY = "hourly.parquet"
 MARKET = "market.parquet"
@@ -50,6 +50,7 @@ VENDOR_FLIPS = "vendor_flips.parquet"   # optional, nur mit lokalem Abzug von Fo
 CRAFTS = "crafts.parquet"               # ebenso: braucht den Abzug der Rezepte
 CRAFT_REAGENTS = "craft_reagents.parquet"
 ITEM_VENDORS = "item_vendors.parquet"   # ebenso: braucht den Abzug der Haendler
+QUEST_ITEMS = "quest_items.parquet"     # ebenso: braucht den Abzug der Quests
 LADDER = "ladder.parquet"               # optional: braucht den aktuellen Stand von Blizzard
 
 # Der uebliche Preis zaehlt nur die letzten Tage: was davor war - der Preissturz nach dem
@@ -571,6 +572,34 @@ def _build_crafts(con: duckdb.DuckDBPyConnection, settings: Settings) -> int | N
     return con.execute("SELECT count(*) FROM crafts_out").fetchone()[0]
 
 
+def _build_quest_items(con: duckdb.DuckDBPyConnection, settings: Settings) -> int | None:
+    """Welche Items im Auktionshaus eine Quest verlangt oder beginnt: eine Zeile je Item und Quest.
+
+    Quests, die nur die andere Fraktion annehmen kann, bringen diesem Auktionshaus keine
+    Nachfrage und bleiben draussen. Setzt die Tabelle `market` voraus. Gibt None zurueck,
+    wenn es keinen Abzug der Quests gibt.
+    """
+    source = quests.quests_source(settings)
+    if source is None:
+        return None
+    table = "CREATE OR REPLACE TEMP TABLE"
+    con.execute(f"{table} foreverdb_quests AS {source}")
+    con.execute(quests.model_sql(table))
+    con.execute(
+        f"""
+        {table} quest_items_out AS
+        SELECT i.item_id::INTEGER AS item_id, i.quest_id::INTEGER AS quest_id, q.name AS quest, i.role,
+               i.count::INTEGER AS count, q.level::INTEGER AS level,
+               q.required_level::INTEGER AS required_level, q.side, q.zone, i.confirmed
+        FROM quest_items i
+        JOIN quests q USING (quest_id)
+        WHERE q.side IS DISTINCT FROM '{UNREACHABLE_QUEST_SIDE}'
+          AND i.item_id IN (SELECT item_id FROM market)
+        """
+    )
+    return con.execute("SELECT count(*) FROM quest_items_out").fetchone()[0]
+
+
 def _iso(epoch_seconds: int | None) -> str | None:
     if epoch_seconds is None:
         return None
@@ -660,6 +689,16 @@ def build(
                 order_by="recipe_id, item_id", compression=COMPRESSION,
             )
 
+        # Und fuer die Farm-Ansicht: nur mit dem Abzug der Quests.
+        quest_rows = _build_quest_items(con, settings)
+        if quest_rows is None:
+            (out_dir / QUEST_ITEMS).unlink(missing_ok=True)
+        else:
+            store.write_parquet(
+                con, "quest_items_out", out_dir / QUEST_ITEMS,
+                order_by="item_id, level, quest_id, role", compression=COMPRESSION,
+            )
+
         # Ohne Namen zeigt die Seite "Item 2589". Zuerst gilt Blizzards Name. Wo Blizzard
         # ein Item nicht kennt, fuellt ein lokaler Abzug von ForeverDB auf - den gibt es
         # nur auf diesem Rechner, in Actions also nie.
@@ -711,6 +750,7 @@ def build(
         "vendor_flips": flip_rows,
         "crafts": craft_rows,
         "item_vendors": vendor_rows,
+        "quest_items": quest_rows,
         # Die Preisleiter und von wann sie ist - oder null ohne aktuellen Stand.
         "ladder": ladder_rows,
         "live_snapshot": _iso(live_ts),
@@ -767,6 +807,8 @@ def main(
         print(f"  {VENDOR_FLIPS:<15} {meta['vendor_flips']:>9,} Zeilen")
     if meta["crafts"] is not None:
         print(f"  {CRAFTS:<15} {meta['crafts']:>9,} Zeilen")
+    if meta["quest_items"] is not None:
+        print(f"  {QUEST_ITEMS:<15} {meta['quest_items']:>9,} Zeilen")
     if meta["ladder"] is not None:
         print(f"  {LADDER:<15} {meta['ladder']:>9,} Preisstufen, Stand von {meta['live_snapshot']}")
     else:

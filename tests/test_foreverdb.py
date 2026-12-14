@@ -310,7 +310,7 @@ def test_vendors_are_listed_then_fetched_with_the_alliance_last(tmp_path: Path, 
 
 
 class FakeWorld(FakeCatalog):
-    """Items, Haendler und Spells zusammen, mit einer Version: nach einem neuen Build heisst alles anders."""
+    """Items, Haendler, Spells und Quests zusammen, mit einer Version: nach einem neuen Build heisst alles anders."""
 
     def __init__(self, version: str = "v1") -> None:
         super().__init__(total=150)
@@ -328,6 +328,9 @@ class FakeWorld(FakeCatalog):
             return FakeResponse(200, {"data": rows, "meta": {"total": 3}})
         if url.endswith("/spells"):
             rows = [{"id": 17187, "name": f"Transmute {self.version}", "cooldownMs": 169200000}]
+            return FakeResponse(200, {"data": rows, "meta": {"total": 1}})
+        if url.endswith("/quests"):
+            rows = [{"id": 2, "name": f"Sharptalon's Claw {self.version}", "objectives": []}]
             return FakeResponse(200, {"data": rows, "meta": {"total": 1}})
         vendor_id = int(url.rsplit("/", 1)[1])
         if vendor_id == self.fail_vendor:
@@ -371,6 +374,8 @@ def test_refresh_keeps_the_old_files_until_everything_is_there(tmp_path: Path) -
     assert names_in(tmp_path / foreverdb_dump.VENDOR_DETAILS_FILE) == ["Vendor 1 v2", "Vendor 2 v2", "Vendor 3 v2"]
     # Die Spell-Liste kommt mit: an ihr haengen die Abklingzeiten der Rezepte.
     assert names_in(tmp_path / "spells.jsonl") == ["Transmute v2"]
+    # Die Quest-Liste ebenso: an ihr haengt, welche Items eine Quest verlangt.
+    assert names_in(tmp_path / foreverdb_dump.QUESTS_FILE) == ["Sharptalon's Claw v2"]
     assert not (tmp_path / foreverdb_dump.REFRESH_DIR).exists()
     # Die Listen gelten als fertig: ein normaler Abzug holt nichts erneut.
     new.calls.clear()
@@ -385,8 +390,8 @@ def test_refresh_does_not_touch_the_item_details(tmp_path: Path) -> None:
 
     assert result["complete"] is True
     assert foreverdb_dump.details_done(tmp_path, "items") == {7}
-    # zwei Seiten Items, eine Seite Haendler, eine Seite Spells, drei Sortimente
-    assert result["requests"] == 2 + 1 + 1 + 3
+    # zwei Seiten Items, je eine Seite Haendler, Spells und Quests, drei Sortimente
+    assert result["requests"] == 2 + 1 + 1 + 1 + 3
 
 
 class FakeProfessions(FakeCatalog):

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Moon,
+  Pickaxe,
   RefreshCw,
   Search,
   ShoppingCart,
@@ -33,12 +34,15 @@ import {
   loadMarket,
   loadMeta,
   loadNames,
+  loadQuestItems,
   loadVendorFlips,
 } from "@/lib/data"
+import { isFarmable } from "@/lib/farm"
 import { formatDateTime, formatInt } from "@/lib/format"
 import type { Page } from "@/lib/route"
 import { craftProfit } from "@/lib/trade"
 import { BuyPage } from "@/pages/buy"
+import { FarmPage } from "@/pages/farm"
 import { ItemPage } from "@/pages/item"
 import { CraftingPage, FlipsPage, MarketPage, WatchlistPage } from "@/pages/lists"
 import { OpportunitiesPage } from "@/pages/opportunities"
@@ -118,6 +122,12 @@ function Shell() {
     [app.crafts, app.rows, app.a.basis],
   )
 
+  // Wie die Seite es zeigt: gesammelt, nicht hergestellt oder gekauft, und zuletzt verkauft.
+  const farmable = useMemo(
+    () => app.farm.filter((line) => isFarmable(line) && (line.row.qty_sold_24h ?? 0) > 0).length,
+    [app.farm],
+  )
+
   const { back, select } = app
   const overlayOpen = paletteOpen || professionsOpen
   useEffect(() => {
@@ -153,6 +163,7 @@ function Shell() {
     flips: <FlipsPage />,
     low: <LowPage />,
     reset: <ResetPage />,
+    farm: <FarmPage />,
     market: <MarketPage />,
     watchlist: <WatchlistPage />,
     shopping: <ShoppingPage />,
@@ -175,6 +186,7 @@ function Shell() {
         {app.flips.length > 0 && nav("flips", "Vendor flips", Store, app.flips.length)}
         {hasLadder && nav("low", "Buy low", ArrowDownToLine, app.trades.lowSteady.length)}
         {hasLadder && nav("reset", "Market reset", RefreshCw, app.trades.resets.length)}
+        {app.farm.length > 0 && nav("farm", "Farm", Pickaxe, farmable)}
         {nav("market", "Market", ChartNoAxesColumn)}
         <div className="mx-1.5 my-2 h-px bg-border" />
         {nav("watchlist", "Watchlist", Star, app.watch.length)}
@@ -281,7 +293,7 @@ export function App() {
     ;(async () => {
       try {
         const meta = await loadMeta()
-        const [market, names, flips, crafts, reagents, ladder, vendors] = await Promise.all([
+        const [market, names, flips, crafts, reagents, ladder, vendors, quests] = await Promise.all([
           loadMarket(meta),
           loadNames(meta),
           loadVendorFlips(meta),
@@ -289,11 +301,12 @@ export function App() {
           loadCraftReagents(meta),
           loadLadder(meta),
           loadItemVendors(meta),
+          loadQuestItems(meta),
         ])
         if (!cancelled) {
           setStatus({
             state: "ready",
-            data: deriveData({ meta, market, names, flips, crafts, reagents, ladder, vendors }),
+            data: deriveData({ meta, market, names, flips, crafts, reagents, ladder, vendors, quests }),
           })
         }
       } catch (error) {

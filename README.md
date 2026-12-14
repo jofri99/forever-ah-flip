@@ -162,14 +162,15 @@ alle 2.735 Luecken dort vorhanden, ueberwiegend Ausruestung. Der Schluessel steh
 
 ```powershell
 python -m collector foreverdb                    # die Item-Liste, 238 Anfragen
-python -m collector foreverdb vendors quests     # weitere Listen
+python -m collector foreverdb quests             # alle Quests mit dem, was sie verlangen: daran haengt die Farm-Ansicht
+python -m collector foreverdb vendors itemsets   # weitere Listen
 python -m collector foreverdb spells             # alle Zauber: daran haengen die Abklingzeiten der Rezepte
 python -m collector foreverdb items --max-requests 50
 python -m collector foreverdb-details            # Details der Items, die Blizzard nicht kennt
 python -m collector foreverdb-details --scope market --max-requests 500
 python -m collector foreverdb-vendors            # alle Haendler samt Sortiment und Preisen
 python -m collector foreverdb-recipes            # alle Berufe mit Rezepten, Zutaten und Lernquellen
-python -m collector foreverdb-refresh            # Items, Haendler, Sortimente, Zauber und Rezepte neu abziehen
+python -m collector foreverdb-refresh            # Items, Haendler, Sortimente, Zauber, Quests und Rezepte neu abziehen
 ```
 
 Abgelegt wird unter `data/local/foreverdb/`, eine Zeile JSON je Eintrag. Der Abzug haelt
@@ -194,7 +195,7 @@ Abbruch dort weiter. Gemessen an der API:
 - Erlaubt sind 30 Anfragen je Minute und 5.000 am Tag.
 
 Nach einem neuen Spielstand aendern sich Items, Sortimente, Zauber und Rezepte.
-`foreverdb-refresh` holt Item-Liste, Haendler, Spell-Liste und Sortimente neu - in einen
+`foreverdb-refresh` holt Item-Liste, Haendler, Spell- und Quest-Liste und Sortimente neu - in einen
 eigenen Ordner, und tauscht erst aus, wenn alles vollstaendig da ist. Bis dahin, auch nach
 einem Abbruch, arbeiten Datenbank und Oberflaeche mit dem bisherigen Stand; ein erneuter
 Aufruf setzt fort. Danach folgen die Rezepte. Rund 1.700 Anfragen, gut eine Stunde.
@@ -236,7 +237,8 @@ Zwei Arten von Daten, zwei Arten, sie zu halten:
 items ─┬─< vendor_stock >── vendors
        ├─< recipe_reagents >─┐
        ├─< recipe_items >────┼── recipes
-       └── recipes.item_id ──┘
+       ├── recipes.item_id ──┘
+       └─< quest_items >──── quests
 ```
 
 | Tabelle | Schluessel | Inhalt |
@@ -248,6 +250,8 @@ items ─┬─< vendor_stock >── vendors
 | `recipes` | `recipe_id` | ein Rezept: Beruf, Gruppe, Skill, hergestelltes Item und Menge, Lernquelle (`learned`: `trainer`, `recipe`, `automatic`), Preis beim Lehrer, Abklingzeit und Dauer eines Durchgangs |
 | `recipe_reagents` | `recipe_id`, `item_id` | die Zutaten mit Menge |
 | `recipe_items` | `recipe_id`, `item_id` | die Items, die ein Rezept lehren |
+| `quests` | `quest_id` | eine Quest: Name, Level, Fraktion (`h`, `a`, `both`), Zone |
+| `quest_items` | `quest_id`, `item_id`, `role` | die Items einer Quest: was sie verlangt (`objective`, mit Stueckzahl) und womit sie beginnt (`starts`); `confirmed` heisst in Forever gesehen |
 
 Die Zeilen eines Haendlers und eines Rezepts haengen ueber einen Fremdschluessel an ihrem
 Kopf. Verweise auf Items sind bewusst keine Fremdschluessel: ForeverDB nennt Zutaten und
@@ -367,6 +371,7 @@ aktuelle.
 | `item_vendors.parquet` | ebenso: je Item die drei guenstigsten erreichbaren Haendler und wie viele es insgesamt fuehren |
 | `crafts.parquet` | nur mit lokalem Abzug der Rezepte: je Rezept, dessen Ergebnis im Auktionshaus steht, Kosten, Erloes und Gewinn |
 | `craft_reagents.parquet` | die Zutaten dieser Rezepte mit Preis und Bezugsquelle |
+| `quest_items.parquet` | nur mit lokalem Abzug der Quests: je Item im Auktionshaus die Quests der eigenen Fraktion, die es verlangen oder mit ihm beginnen |
 
 Wer ein Item will, liest am Ende von `hourly.parquet` nach, in welcher Zeilengruppe es
 liegt, und holt nur die. Zeit steht als Unix-Sekunden drin, Preise als `DOUBLE` - beides
@@ -420,10 +425,11 @@ Links die Navigation, oben die Annahmen, in der Mitte die Seite, rechts das gewa
 | **Vendor flips** | was ein Haendler guenstiger verkauft als das Auktionshaus |
 | **Buy low** | Angebote deutlich unter dem ueblichen Preis: kaufen, zum ueblichen Preis wieder einstellen |
 | **Market reset** | alles bis zu einer Luecke aufkaufen und knapp unter dem naechsten Angebot wieder einstellen |
+| **Farm** | was sich zu sammeln lohnt: Items, die eine Quest verlangt oder die das Spiel als Quest-Item fuehrt, und die im Auktionshaus stehen |
 | **Market** | der juengste Stand, eine Zeile je Item |
 | **Watchlist**, **Shopping list** | gemerkte Items; geplante Rezepte mit einer Liste, was wo zu kaufen ist |
 
-Crafting, Vendor flips und die Haendler gibt es nur mit lokalem Abzug von ForeverDB, Buy low
+Crafting, Vendor flips, Farm und die Haendler gibt es nur mit lokalem Abzug von ForeverDB, Buy low
 und Market reset nur mit der Preisleiter. Fehlt etwas, fehlt der Eintrag in der Navigation.
 
 **Die Annahmen** stehen in der Leiste oben und gelten ueberall:
@@ -495,6 +501,20 @@ kopieren. Drei Karten darunter zeigen, was knapp nicht darauf steht:
   rutscht, zuletzt beim ueblichen stand und bei denen fruehere Resets des Items so lange
   hielten, wie dieser zum Verkaufen braucht.
 
+**Farm** listet, was man sammelt statt kauft. Aufgenommen wird ein Item aus dem Auktionshaus,
+wenn eine Quest der eigenen Fraktion es verlangt oder mit ihm beginnt, oder wenn das Spiel es
+selbst als Quest-Item fuehrt (Klasse *Quest*, etwa die Karten des Dunkelmond-Jahrmarkts). Je
+Item stehen da: wie viele Quests es verlangen, wie viele Stueck je Quest, das Level dieser
+Quests, was ein Stueck nach der Gebuehr bringt und was der eigene Anteil an den
+Tagesverkaeufen bringt (`Est./day`). Gerechnet wird mit dem niedrigeren aus aktuellem und
+ueblichem Preis: wer sammelt, verkauft ueber Tage, und ein Preissprung haelt so lange nicht.
+Was ein Rezept herstellt oder ein Haendler unbegrenzt verkauft, ist ausgeblendet, solange
+*Hide crafted and vendor-sold* an ist. Die Seite des Items nennt die Quests einzeln.
+
+Zwei Grenzen: Welche Quest was verlangt, stammt fast durchweg aus Classic und ist in Forever
+nicht bestaetigt - bei den handelbaren Items derzeit ausnahmslos. Und wo ein Item zu holen
+ist, steht nicht in den Daten.
+
 **Das Item.** Ein Klick auf eine Zeile oeffnet es in der Seitenleiste, die Pfeiltasten
 blaettern, Doppelklick oder Enter oeffnet die Vollseite. Dort steht alles:
 
@@ -536,7 +556,7 @@ blaettern, Doppelklick oder Enter oeffnet die Vollseite. Dort steht alles:
   das und nennt nur, was sicher ist. Die Stunden ueberlappen sich: die Prozentzahlen sind
   ein Anhalt, keine Vorhersage.
 - Herstellung (jede Zutat mit Preis und Bezugsquelle), Verwendung (welche Rezepte das Item
-  verbrauchen) und Haendler.
+  verbrauchen), die Quests, die es verlangen, und Haendler.
 
 Dazu: `Strg+K` sucht ueber alle Items, `/` springt ins Filterfeld, `Esc` schliesst. Unter
 *My professions* traegt man Berufe und Skill ein; Rezepte darueber erscheinen blass, und die
@@ -550,6 +570,7 @@ web/src/
   lib/trade.ts       die Rechnung: Rezepte, Flips, Low Buy, Reset, Nachschub, Trend, Urteil
   lib/score.ts       der Kauf-Score und seine Teile
   lib/buylist.ts     die Kaufliste: die besten Kaeufe, so weit das Gold reicht
+  lib/farm.ts        die Farm-Liste: Quest-Items im Auktionshaus und was sie bringen
   lib/relist.ts      der Preis zum Wiedereinstellen: Rueckblick ueber den Verlauf
   lib/resets.ts      Resets im Verlauf erkennen und messen, wie lange sie hielten
   lib/app.tsx        geladene Daten, Annahmen, Berufe, Merk- und Einkaufsliste als ein Kontext
@@ -644,6 +665,7 @@ collector/
   foreverdb.py  Client fuer ForeverDB mit Tempolimit; foreverdb_dump.py zieht Listen lokal ab
   schema.py     das Schema der Stammdaten: die festen Tabellen der lokalen Datenbank
   crafting.py   Rezepte, Zutaten und die Rechnung, was sich herzustellen lohnt
+  quests.py     Quests und die Items, die sie verlangen
   db.py         lokale DuckDB-Datei: Stammdaten als Tabellen, Staende als Sichten; Kommandos db und sql
   publish.py    baut die Dateien fuer die Oberflaeche
   store.py      Pfade und Parquet-Dateien des Warehouse

@@ -7,6 +7,7 @@ export const PAGES = [
   "flips",
   "low",
   "reset",
+  "farm",
   "market",
   "watchlist",
   "shopping",

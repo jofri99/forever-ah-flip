@@ -134,6 +134,7 @@ def dump_list(
 
 
 DETAILS_FILE = "item_details.jsonl"
+QUESTS_FILE = "quests.jsonl"        # die Liste "quests", wie dump_list sie ablegt
 DETAILS_MISSING = "item_details_missing"      # Schluessel in state.json
 VENDOR_DETAILS_FILE = "vendor_details.jsonl"
 
@@ -445,8 +446,9 @@ def recipes_main(settings: Settings, max_requests: int | None = None) -> int:
 
 REFRESH_DIR = "refresh"
 # Die Listen, die beim Auffrischen neu geholt werden. Die Spell-Liste gehoert dazu,
-# weil an ihr die Abklingzeiten der Rezepte haengen.
-REFRESH_LISTS = ("items", "vendors", "spells")
+# weil an ihr die Abklingzeiten der Rezepte haengen, die Quest-Liste, weil an ihr
+# haengt, welche Items eine Quest verlangt.
+REFRESH_LISTS = ("items", "vendors", "spells", "quests")
 # Was am Ende in einem Zug ausgetauscht wird.
 REFRESH_FILES = (*(f"{name}.jsonl" for name in REFRESH_LISTS), VENDOR_DETAILS_FILE)
 
@@ -454,7 +456,7 @@ REFRESH_FILES = (*(f"{name}.jsonl" for name in REFRESH_LISTS), VENDOR_DETAILS_FI
 def refresh(
     client: ForeverDBClient, directory: Path, max_requests: int | None = None
 ) -> dict[str, Any]:
-    """Zieht Item-Liste, Haendler, Spell-Liste und Sortimente neu ab, ohne die alten anzutasten.
+    """Zieht Item-Liste, Haendler, Spell- und Quest-Liste und Sortimente neu ab, ohne die alten anzutasten.
 
     Geholt wird in einen eigenen Ordner. Erst wenn alles vollstaendig da ist,
     ersetzen die neuen Dateien die alten. Bis dahin - auch nach einem Abbruch -

@@ -7,6 +7,7 @@ import { Empty, LinkButton, PageHeader, Panel } from "@/components/page"
 import { PanelRow } from "@/components/panel-row"
 import { Button } from "@/components/ui/button"
 import { useApp } from "@/lib/app"
+import { isFarmable, rangeText } from "@/lib/farm"
 import { formatDays, formatInt, moneyText } from "@/lib/format"
 import { canCraft } from "@/lib/rows"
 import { usePersistent } from "@/lib/settings"
@@ -68,6 +69,13 @@ export function OpportunitiesPage({ onSetProfessions }: { onSetProfessions: () =
     return [...app.trades.lowSteady].sort((x, y) => score(y.itemId) - score(x.itemId) || y.profit - x.profit)
   }, [app.trades.lowSteady, app.scores])
   const resets = useMemo(() => [...app.trades.resets].sort((x, y) => y.profit - x.profit), [app.trades.resets])
+  const farm = useMemo(
+    () =>
+      app.farm
+        .filter((line) => isFarmable(line) && (line.perDay ?? 0) > 0)
+        .sort((x, y) => (y.perDay ?? 0) - (x.perDay ?? 0)),
+    [app.farm],
+  )
   const hasLadder = app.ladder.size > 0
 
   return (
@@ -207,6 +215,39 @@ export function OpportunitiesPage({ onSetProfessions }: { onSetProfessions: () =
               )
             })}
             {resets.length === 0 && <Empty>No reset fits your gold right now.</Empty>}
+          </Panel>
+        )}
+
+        {farm.length > 0 && (
+          <Panel
+            title="Farm for quests"
+            count={farm.length}
+            action={<LinkButton onClick={() => app.go("farm")}>View all →</LinkButton>}
+            sub="Gather it, list it: a quest asks for these, or the game marks them as quest items."
+          >
+            {farm.slice(0, TOP).map((line) => (
+              <PanelRow
+                key={line.row.item_id}
+                itemId={line.row.item_id}
+                title={
+                  <>
+                    <Name>{app.name(line.row.item_id)}</Name>
+                    {line.questClass && <Tag solid>Quest item</Tag>}
+                    <TrendBadge row={line.row} />
+                    <SpikeBadge row={line.row} basis={app.a.basis} />
+                  </>
+                }
+                value={perDay(line.perDay ?? 0)}
+                detail={
+                  `${moneyText(line.each)} each · ${formatInt(line.row.qty_sold_24h ?? 0)} sold/day` +
+                  (line.quests
+                    ? ` · ${line.quests} quest${line.quests === 1 ? "" : "s"}` +
+                      (line.perQuest ? `, ×${rangeText(line.perQuest)} each` : "") +
+                      (line.levels ? `, level ${rangeText(line.levels)}` : "")
+                    : "")
+                }
+              />
+            ))}
           </Panel>
         )}
 

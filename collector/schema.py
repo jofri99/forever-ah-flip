@@ -1,17 +1,18 @@
 """Das Schema der Stammdaten: die festen Tabellen der lokalen Datenbank.
 
 Stammdaten aendern sich nur mit einem neuen Spielstand - Items, Haendler und ihr
-Sortiment, Rezepte und ihre Zutaten. Sie liegen als Tabellen mit Schluesseln in der
+Sortiment, Rezepte und ihre Zutaten, Quests und was sie verlangen. Sie liegen als Tabellen mit Schluesseln in der
 Datenbank. Was sich stuendlich aendert - Staende, Verkaeufe, Preise - bleibt in den
 Parquet-Dateien des Warehouse, und die Datenbank schaut mit Sichten darauf.
 
     items ─┬─< vendor_stock >── vendors
            ├─< recipe_reagents >─┐
            ├─< recipe_items >────┼── recipes
-           └── recipes.item_id ──┘      (was ein Rezept herstellt)
+           ├── recipes.item_id ──┘      (was ein Rezept herstellt)
+           └─< quest_items >──── quests  (was eine Quest verlangt oder beginnt)
 
-Ein Primaerschluessel haelt jede Zeile eindeutig. Die Zeilen eines Rezepts und eines
-Haendlers haengen ueber einen Fremdschluessel an ihrem Kopf. Verweise auf Items sind
+Ein Primaerschluessel haelt jede Zeile eindeutig. Die Zeilen eines Rezepts, eines
+Haendlers und einer Quest haengen ueber einen Fremdschluessel an ihrem Kopf. Verweise auf Items sind
 bewusst keine Fremdschluessel: ForeverDB nennt Zutaten und Ergebnisse, die in seiner
 eigenen Item-Liste fehlen, und daran soll der Bau nicht scheitern. `db` zaehlt diese
 Verweise stattdessen und nennt sie.
@@ -129,6 +130,29 @@ TABLES: dict[str, str] = {
             PRIMARY KEY (recipe_id, item_id)
         )
     """,
+    # Eine Quest. Die meisten stammen aus Classic und sind in Forever nicht bestaetigt.
+    "quests": """
+        CREATE TABLE quests (
+            quest_id       INTEGER PRIMARY KEY,
+            name           VARCHAR,
+            level          INTEGER,
+            required_level INTEGER,
+            side           VARCHAR,          -- h, a oder both
+            zone           VARCHAR,
+            url            VARCHAR
+        )
+    """,
+    # Die Items einer Quest: was sie verlangt und womit sie beginnt.
+    "quest_items": """
+        CREATE TABLE quest_items (
+            quest_id  INTEGER NOT NULL REFERENCES quests (quest_id),
+            item_id   INTEGER NOT NULL,
+            role      VARCHAR NOT NULL,      -- objective: die Quest verlangt es; starts: es beginnt sie
+            count     INTEGER NOT NULL,
+            confirmed BOOLEAN NOT NULL,      -- in Forever gesehen, nicht nur aus Classic uebernommen
+            PRIMARY KEY (quest_id, item_id, role)
+        )
+    """,
 }
 
 # Woraus die Datenbank gebaut wurde. Daran erkennt sie, dass Stammdaten sich geaendert haben.
@@ -141,4 +165,5 @@ ITEM_REFERENCES: tuple[tuple[str, str], ...] = (
     ("recipes", "recipe_item_id"),
     ("recipe_reagents", "item_id"),
     ("recipe_items", "item_id"),
+    ("quest_items", "item_id"),
 )

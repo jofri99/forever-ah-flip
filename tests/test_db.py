@@ -67,6 +67,28 @@ def filled(settings: Settings) -> Settings:
     return settings
 
 
+QUEST_LINES = (
+    # Die Horde braucht zehn Leinenstoffe; ein Schwert beginnt die Quest. Beides in Forever gesehen.
+    '{"id":1,"name":"Cloth for the Horde","level":12,"requiredLevel":10,"side":"h","category":"Durotar",'
+    '"zone":{"n":"Durotar","slug":"durotar","m":1411},"notImplemented":false,'
+    '"starts":{"type":"item","id":647,"name":"Destiny","source":"seen in WoW Forever"},'
+    '"objectives":[{"type":"item","id":2589,"name":"Linen Cloth","count":10,"source":"seen in WoW Forever"},'
+    '{"type":"npc","id":5,"name":"Boar","count":8,"source":"Classic data (CMaNGOS), not confirmed in Forever"}],'
+    '"url":"https://example.invalid/quest/1"}\n'
+    # Dieselbe Ware fuer die Allianz, nur aus Classic bekannt. Ohne Zone gilt die Kategorie.
+    '{"id":2,"name":"Cloth for the Alliance","level":12,"requiredLevel":10,"side":"a","category":"Elwynn Forest",'
+    '"zone":null,"notImplemented":false,"starts":{"type":"npc","id":9,"name":"Clerk","source":"Classic data (CMaNGOS)"},'
+    '"objectives":[{"type":"item","id":2589,"name":"Linen Cloth","count":20,'
+    '"source":"Classic data (CMaNGOS), not confirmed in Forever"},'
+    '{"type":"item","id":4242,"name":"Unknown Thing","count":1,"source":"Classic data (CMaNGOS), not confirmed in Forever"}],'
+    '"url":"https://example.invalid/quest/2"}\n'
+    # Vom Spiel nie umgesetzt: zaehlt nicht.
+    '{"id":3,"name":"Never built","level":1,"requiredLevel":1,"side":"both","category":"","zone":null,'
+    '"notImplemented":true,"starts":null,'
+    '"objectives":[{"type":"item","id":2589,"name":"Linen Cloth","count":1,"source":"x"}],"url":null}\n'
+)
+
+
 def rows(settings: Settings, sql: str) -> list[tuple]:
     con = duckdb.connect(str(db.db_path(settings)), read_only=True)
     try:
@@ -86,12 +108,15 @@ def test_build_creates_tables_and_views_over_every_dataset(filled: Settings) -> 
         "crafts": 0,
         "foreverdb_item_details": 0,
         "foreverdb_items": 2,
+        "foreverdb_quests": 0,
         "foreverdb_recipes": 0,
         "foreverdb_vendor_details": 0,
         "history": 4,
         "item_prices": 2,
         "items": 2,
         "latest": 2,
+        "quest_items": 0,
+        "quests": 0,
         "recipe_items": 0,
         "recipe_reagents": 0,
         "recipes": 0,
@@ -115,6 +140,7 @@ def test_reference_data_lives_in_tables_with_keys(filled: Settings) -> None:
     # Stammdaten sind Tabellen, in der Reihenfolge des Schemas ...
     assert result["tables"] == [
         "items", "vendors", "vendor_stock", "vendor_prices", "recipes", "recipe_reagents", "recipe_items",
+        "quests", "quest_items",
     ]
     kinds = dict(
         rows(filled, "SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = 'main'")
@@ -130,6 +156,9 @@ def test_reference_data_lives_in_tables_with_keys(filled: Settings) -> None:
     )
     assert keys == [
         ("items", "PRIMARY KEY", ["item_id"]),
+        ("quest_items", "FOREIGN KEY", ["quest_id"]),
+        ("quest_items", "PRIMARY KEY", ["quest_id", "item_id", "role"]),
+        ("quests", "PRIMARY KEY", ["quest_id"]),
         ("recipe_items", "FOREIGN KEY", ["recipe_id"]),
         ("recipe_items", "PRIMARY KEY", ["recipe_id", "item_id"]),
         ("recipe_reagents", "FOREIGN KEY", ["recipe_id"]),
@@ -426,6 +455,7 @@ def test_crafts_price_every_reagent_at_the_cheaper_source(filled: Settings) -> N
         "recipes.recipe_item_id": 1,
         "recipe_reagents.item_id": 2,
         "recipe_items.item_id": 1,
+        "quest_items.item_id": 0,
     }
     assert result["counts"]["recipes"] == 3
     assert result["counts"]["recipe_reagents"] == 4
@@ -480,3 +510,24 @@ def test_crafts_price_every_reagent_at_the_cheaper_source(filled: Settings) -> N
     expected = [(1, 172800, 25.0), (2, None, 3.0), (3, None, None)]
     assert rows(filled, timing.format("recipes")) == expected
     assert rows(filled, timing.format("crafts")) == expected
+
+
+def test_quests_and_what_they_ask_for(filled: Settings) -> None:
+    (foreverdb_dump.dump_dir(filled) / foreverdb_dump.QUESTS_FILE).write_text(QUEST_LINES, encoding="utf-8")
+    result = db.build(filled)
+
+    assert result["present"]["foreverdb_quests"] is True
+    assert rows(filled, "SELECT quest_id, name, level, required_level, side, zone FROM quests ORDER BY quest_id") == [
+        (1, "Cloth for the Horde", 12, 10, "h", "Durotar"),
+        (2, "Cloth for the Alliance", 12, 10, "a", "Elwynn Forest"),
+    ]
+    # Nur Items zaehlen, nicht die Eber. Was die Quest beginnt, steht mit eigener Rolle da.
+    assert rows(filled, "SELECT quest_id, item_id, role, count, confirmed FROM quest_items ORDER BY ALL") == [
+        (1, 647, "starts", 1, True),
+        (1, 2589, "objective", 10, True),
+        (2, 2589, "objective", 20, False),
+        (2, 4242, "objective", 1, False),
+    ]
+    # Das unbekannte Ding steht in keiner Item-Liste: gezaehlt, nicht gescheitert.
+    assert result["dangling"]["quest_items.item_id"] == 1
+

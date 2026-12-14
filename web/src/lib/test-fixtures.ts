@@ -1,4 +1,4 @@
-import type { Craft, CraftReagent, MarketRow, SeriesPoint, VendorFlip } from "./types"
+import type { Craft, CraftReagent, MarketRow, QuestNeed, SeriesPoint, VendorFlip } from "./types"
 
 /** Bausteine fuer die Tests: eine vollstaendige Zeile, von der nur das Noetige genannt wird. */
 
@@ -99,6 +99,20 @@ export function reagent(
     vendor: null,
     zone: null,
     n_vendors: null,
+    ...partial,
+  }
+}
+
+export function questNeed(partial: Partial<QuestNeed> & Pick<QuestNeed, "item_id" | "quest_id">): QuestNeed {
+  return {
+    quest: `Quest ${partial.quest_id}`,
+    role: "objective",
+    count: 1,
+    level: 30,
+    required_level: 25,
+    side: "both",
+    zone: null,
+    confirmed: false,
     ...partial,
   }
 }

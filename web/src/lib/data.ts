@@ -16,6 +16,7 @@ import type {
   MarketRow,
   Meta,
   Names,
+  QuestNeed,
   SeriesPoint,
   VendorFlip,
 } from "./types"
@@ -132,6 +133,18 @@ export async function loadItemVendors(meta: Meta): Promise<Map<number, ItemVendo
     else vendors.set(row.item_id, [row])
   }
   return vendors
+}
+
+/** Je Item die Quests, die es verlangen oder mit ihm beginnen - nur mit lokalem Abzug der Quests. */
+export async function loadQuestItems(meta: Meta): Promise<Map<number, QuestNeed[]>> {
+  const rows = await loadOptional<QuestNeed>("quest_items.parquet", meta, meta.quest_items != null)
+  const quests = new Map<number, QuestNeed[]>()
+  for (const row of rows) {
+    const list = quests.get(row.item_id)
+    if (list) list.push(row)
+    else quests.set(row.item_id, [row])
+  }
+  return quests
 }
 
 /**

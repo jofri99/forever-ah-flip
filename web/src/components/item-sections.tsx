@@ -227,6 +227,58 @@ export function UsedInSection({ itemId }: { itemId: number }) {
   )
 }
 
+/** Welche Quests das Item verlangen oder mit ihm beginnen - daher kommt ein Teil der Nachfrage. */
+export function QuestsSection({ itemId, bare }: { itemId: number; bare?: boolean }) {
+  const app = useApp()
+  const needs = app.quests.get(itemId)
+  if (!needs?.length) return null
+  const shown = [...needs].sort((x, y) => (x.level ?? 0) - (y.level ?? 0) || x.quest_id - y.quest_id)
+  const body = (
+    <>
+      <table className="w-full text-sm tabular-nums">
+        <thead>
+          <tr className="text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+            <th className="py-1 font-medium">Quest</th>
+            <th className="py-1 pr-2 text-right font-medium">Needs</th>
+            <th className="py-1 text-right font-medium">Level</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.slice(0, 8).map((need) => (
+            <tr key={`${need.quest_id}:${need.role}`} className="border-t">
+              <td className="max-w-0 w-full truncate py-1 pr-2">
+                <a
+                  href={`https://foreverdb.net/quest/${need.quest_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-dotted underline-offset-4 hover:decoration-solid"
+                >
+                  {need.quest}
+                </a>
+                {need.zone && <span className="text-muted-foreground"> · {need.zone}</span>}{" "}
+                {need.side === "h" && <Tag>Horde</Tag>} {need.confirmed && <Tag>Seen in Forever</Tag>}
+              </td>
+              <td className="py-1 pr-2 text-right whitespace-nowrap">
+                {need.role === "starts" ? <span className="text-muted-foreground">starts it</span> : <>×{formatInt(need.count)}</>}
+              </td>
+              <td className="py-1 text-right">{need.level ?? "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {shown.length > 8 && <Hint className="mt-1">and {shown.length - 8} more</Hint>}
+      <Hint className="mt-1.5">From ForeverDB; mostly Classic data, not confirmed in Forever.</Hint>
+    </>
+  )
+  return bare ? (
+    body
+  ) : (
+    <Section title="Quests" sub={`${shown.length} need${shown.length === 1 ? "s" : ""} it`}>
+      {body}
+    </Section>
+  )
+}
+
 /** Wer das Item verkauft, was ein Haendler dafuer zahlt und was sich daraus machen laesst. */
 export function VendorsSection({ itemId, bare }: { itemId: number; bare?: boolean }) {
   const app = useApp()

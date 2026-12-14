@@ -29,7 +29,7 @@ from typing import Any
 
 import duckdb
 
-from . import crafting, foreverdb_dump, names, schema, store
+from . import crafting, foreverdb_dump, names, quests, schema, store
 from .config import AH_KEEP, UNREACHABLE_SIDE, Settings
 
 DB_NAME = "forever.duckdb"
@@ -152,6 +152,8 @@ def _foreverdb_views(con: duckdb.DuckDBPyConnection, settings: Settings) -> list
     directory = foreverdb_dump.dump_dir(settings)
     created = []
     for name in foreverdb_dump.LISTS:
+        if name == "quests":
+            continue                      # mit festen Spalten, siehe unten
         target = directory / f"{name}.jsonl"
         view = f"foreverdb_{name}"
         if target.is_file() and target.stat().st_size > 0:
@@ -200,6 +202,13 @@ def _foreverdb_views(con: duckdb.DuckDBPyConnection, settings: Settings) -> list
         created.append("foreverdb_recipes")
     else:
         _empty_view(con, "foreverdb_recipes", crafting.RECIPE_COLUMNS)
+    # Die Quests, ebenfalls mit festen Spalten: darauf bauen quests und quest_items auf.
+    source = quests.quests_source(settings)
+    if source is not None:
+        con.execute(f"CREATE OR REPLACE VIEW foreverdb_quests AS {source}")
+        created.append("foreverdb_quests")
+    else:
+        _empty_view(con, "foreverdb_quests", quests.QUEST_COLUMNS)
     # Abklingzeit und Zauberzeit aus der Spell-Liste - leer, solange es die nicht gibt.
     con.execute(f"CREATE OR REPLACE VIEW spell_timing AS {crafting.spell_timing_source(settings)}")
     return created
@@ -309,6 +318,7 @@ def _static_selects() -> dict[str, str]:
         "vendor_stock": STOCK_SELECT,
         "vendor_prices": crafting.vendor_prices_select(CRAFT_VENDORS),
         **crafting.MODEL,
+        **quests.MODEL,
     }
 
 
@@ -479,6 +489,7 @@ def build(settings: Settings) -> dict[str, Any]:
         present.setdefault("foreverdb_item_details", False)
         present.setdefault("foreverdb_vendor_details", False)
         present.setdefault("foreverdb_recipes", False)
+        present.setdefault("foreverdb_quests", False)
         con.execute(MACROS)
 
         # 2. Die Stammdaten in feste Tabellen. Erst alle anlegen, dann in derselben

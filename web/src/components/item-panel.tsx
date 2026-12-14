@@ -2,7 +2,14 @@ import { useMemo } from "react"
 import { ExternalLink, Maximize2, X } from "lucide-react"
 
 import { Hint, StarButton, Stat } from "@/components/bits"
-import { CraftSection, ItemTags, TradeSection, UsedInSection, VendorsSection } from "@/components/item-sections"
+import {
+  CraftSection,
+  ItemTags,
+  QuestsSection,
+  TradeSection,
+  UsedInSection,
+  VendorsSection,
+} from "@/components/item-sections"
 import { Change, Count, Money } from "@/components/money"
 import { LazyChart } from "@/components/lazy-chart"
 import { Button } from "@/components/ui/button"
@@ -74,6 +81,7 @@ export function ItemPanel({ itemId }: { itemId: number }) {
         <TradeSection itemId={itemId} series={loaded.series} />
         <CraftSection itemId={itemId} />
         <UsedInSection itemId={itemId} />
+        <QuestsSection itemId={itemId} />
         <VendorsSection itemId={itemId} />
       </div>
     </aside>

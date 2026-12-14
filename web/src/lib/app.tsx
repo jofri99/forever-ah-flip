@@ -3,6 +3,8 @@ import type { ReactNode } from "react"
 
 import { buyList } from "./buylist"
 import type { BuyList } from "./buylist"
+import { farmList } from "./farm"
+import type { FarmLine } from "./farm"
 import { cheapestRows, craftsByItem, groupReagents, usedIn } from "./rows"
 import { useRoute } from "./route"
 import type { Page, Route } from "./route"
@@ -20,6 +22,7 @@ import type {
   Meta,
   Names,
   Professions,
+  QuestNeed,
   VendorFlip,
 } from "./types"
 
@@ -33,6 +36,7 @@ export interface Loaded {
   flips: VendorFlip[]
   ladder: Map<number, Tier[]>
   vendors: Map<number, ItemVendor[]>
+  quests: Map<number, QuestNeed[]>
 }
 
 /** Die geladenen Daten samt allem, was sich einmal daraus ableiten laesst. */
@@ -45,6 +49,8 @@ export interface AppData {
   /** Die Preisleiter je Item. Leer, wenn beim Bauen kein aktueller Stand geholt wurde. */
   ladder: Map<number, Tier[]>
   vendors: Map<number, ItemVendor[]>
+  /** Je Item die Quests, die es verlangen oder mit ihm beginnen. Leer ohne Abzug der Quests. */
+  quests: Map<number, QuestNeed[]>
   /** Je Item die guenstigere Marktzeile. */
   rows: Map<number, MarketRow>
   reagents: Map<number, CraftReagent[]>
@@ -69,6 +75,7 @@ export function deriveData(loaded: Loaded): AppData {
     flips: loaded.flips,
     ladder: loaded.ladder,
     vendors: loaded.vendors,
+    quests: loaded.quests,
     rows,
     reagents,
     craftsByItem: craftsByItem(loaded.crafts),
@@ -104,6 +111,8 @@ export interface AppValue extends AppData {
   scores: Map<number, BuyScore>
   /** Die Kaufliste: was sich jetzt zu kaufen lohnt, so weit das Gold reicht. */
   buy: BuyList
+  /** Die Farm-Liste: was eine Quest verlangt oder als Quest-Item gilt und im Auktionshaus steht. */
+  farm: FarmLine[]
   route: Route
   /** Wechselt die Seite. Das Item in der Seitenleiste bleibt offen. */
   go: (page: Page) => void
@@ -182,6 +191,20 @@ export function AppProvider({ data, children }: { data: AppData; children: React
 
   const buy = useMemo(() => buyList(data.rows.values(), scores, a), [data, scores, a])
 
+  const farm = useMemo(
+    () =>
+      farmList(
+        data.rows.values(),
+        data.quests,
+        {
+          crafted: (itemId) => data.craftsByItem.has(itemId),
+          vendor: (itemId) => data.vendors.get(itemId)?.some((vendor) => !vendor.limited) ?? false,
+        },
+        a,
+      ),
+    [data, a],
+  )
+
   const go = useCallback(
     (page: Page) => navigate({ page, id: route.page === "item" ? null : route.id }),
     [navigate, route],
@@ -216,6 +239,7 @@ export function AppProvider({ data, children }: { data: AppData; children: React
       trades,
       scores,
       buy,
+      farm,
       route,
       go,
       select,
@@ -223,7 +247,7 @@ export function AppProvider({ data, children }: { data: AppData; children: React
       back,
       name,
     }),
-    [data, a, setA, professions, setProfessions, watch, toggleWatch, cart, setCartQuantity, clearCart, trades, scores, buy, route, go, select, open, back, name],
+    [data, a, setA, professions, setProfessions, watch, toggleWatch, cart, setCartQuantity, clearCart, trades, scores, buy, farm, route, go, select, open, back, name],
   )
   return <Context.Provider value={value}>{children}</Context.Provider>
 }

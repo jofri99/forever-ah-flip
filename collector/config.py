@@ -18,6 +18,9 @@ AH_KEEP = 1 - AH_CUT             # was dem Verkaeufer bleibt
 # Gesammelt wird das Auktionshaus der Horde. Haendler dieser Fraktion sind von dort
 # aus nicht erreichbar.
 UNREACHABLE_SIDE = "Alliance"
+# Dieselbe Fraktion, wie die Quest-Liste sie abkuerzt: Quests nur fuer sie bringen dem
+# Auktionshaus der Horde keine Nachfrage.
+UNREACHABLE_QUEST_SIDE = "a"
 
 REGIONS = ("eu", "us", "kr", "tw")
 

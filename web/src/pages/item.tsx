@@ -4,7 +4,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react"
 import { Hint, StarButton, Stat, Tag } from "@/components/bits"
 import { BuyScorePanel, LEVEL_LABEL } from "@/components/buy-score"
 import { Heatmap } from "@/components/heatmap"
-import { CraftSection, ItemTags, UsedInSection, VendorsSection } from "@/components/item-sections"
+import { CraftSection, ItemTags, QuestsSection, UsedInSection, VendorsSection } from "@/components/item-sections"
 import { Change, Count, Dash, Money } from "@/components/money"
 import { PageHeader, Panel } from "@/components/page"
 import { LazyChart } from "@/components/lazy-chart"
@@ -204,6 +204,11 @@ export function ItemPage({ itemId, origin }: { itemId: number; origin: Page }) {
           {row && (
             <Panel title="Where to relist" padded>
               <RelistAdvice itemId={itemId} loaded={loaded} />
+            </Panel>
+          )}
+          {app.quests.has(itemId) && (
+            <Panel title="Quests that need it" padded>
+              <QuestsSection itemId={itemId} bare />
             </Panel>
           )}
           {hasVendors && (

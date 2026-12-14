@@ -538,3 +538,57 @@ def test_crafts_exist_only_with_a_local_recipe_dump(warehouse: Settings, tmp_pat
     assert meta["crafts"] is None
     assert not (out / publish.CRAFTS).exists()
     assert not (out / publish.CRAFT_REAGENTS).exists()
+
+
+def quest_line(quest_id: int, name: str, side: str, level: int, zone: str | None, starts: str, objectives: str) -> str:
+    place = f'{{"n":"{zone}"}}' if zone else "null"
+    return (
+        f'{{"id":{quest_id},"name":"{name}","level":{level},"requiredLevel":{level - 5},"side":"{side}","category":"",'
+        f'"zone":{place},"notImplemented":false,"starts":{starts},"objectives":{objectives},'
+        f'"url":"https://example.invalid/quest/{quest_id}"}}\n'
+    )
+
+
+def test_quest_items_exist_only_with_a_local_quest_dump(warehouse: Settings, tmp_path: Path) -> None:
+    out = tmp_path / "site"
+
+    # Ohne Abzug der Quests - so laeuft es in Actions - gibt es die Datei nicht.
+    meta = publish.build(warehouse, out_dir=out)
+    assert meta["quest_items"] is None
+    assert not (out / publish.QUEST_ITEMS).exists()
+
+    # Im Auktionshaus stehen Item 100 und Item 300.
+    seen = "seen in WoW Forever"
+    classic = "Classic data (CMaNGOS), not confirmed in Forever"
+    npc = '{"type":"npc","id":7,"name":"Clerk","source":"x"}'
+    directory = foreverdb_dump.dump_dir(warehouse)
+    directory.mkdir(parents=True)
+    (directory / foreverdb_dump.QUESTS_FILE).write_text(
+        # Die Horde braucht zwoelf Erz - und etwas, das gar nicht im Auktionshaus steht.
+        quest_line(
+            1, "Ore for the Horde", "h", 20, "The Barrens", npc,
+            f'[{{"type":"item","id":300,"name":"Ore","count":12,"source":"{seen}"}},'
+            f'{{"type":"item","id":999,"name":"Unsold","count":1,"source":"{classic}"}}]',
+        )
+        # Die Allianz auch: fuer das Auktionshaus der Horde ohne Belang.
+        + quest_line(2, "Ore for the Alliance", "a", 20, "Westfall", npc, f'[{{"type":"item","id":300,"name":"Ore","count":5,"source":"{classic}"}}]')
+        # Der Barren beginnt eine Quest beider Fraktionen.
+        + quest_line(3, "The Bar's Tale", "both", 30, None, f'{{"type":"item","id":100,"name":"Big Bar","source":"{classic}"}}', "[]"),
+        encoding="utf-8",
+    )
+
+    meta = publish.build(warehouse, out_dir=out)
+    assert meta["quest_items"] == 2
+    assert query(
+        out / publish.QUEST_ITEMS,
+        "SELECT item_id, quest_id, quest, role, count, level, required_level, side, zone, confirmed FROM FILE",
+    ) == [
+        (100, 3, "The Bar's Tale", "starts", 1, 30, 25, "both", None, False),
+        (300, 1, "Ore for the Horde", "objective", 12, 20, 15, "h", "The Barrens", True),
+    ]
+
+    # Verschwindet der Abzug, verschwindet auch die Datei.
+    (directory / foreverdb_dump.QUESTS_FILE).unlink()
+    assert publish.build(warehouse, out_dir=out)["quest_items"] is None
+    assert not (out / publish.QUEST_ITEMS).exists()
+
