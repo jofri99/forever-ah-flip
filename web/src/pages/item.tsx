@@ -196,7 +196,7 @@ export function ItemPage({ itemId, origin }: { itemId: number; origin: Page }) {
             <Panel title="Price ladder and what a buy-out costs" padded>
               <PriceLadder
                 itemId={itemId}
-                prefer={origin === "low" ? "low" : "reset"}
+                prefer={origin === "low" || origin === "buy" ? "low" : "reset"}
                 resets={loaded.status === "ready" ? resets : undefined}
               />
             </Panel>

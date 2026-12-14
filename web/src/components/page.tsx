@@ -80,6 +80,18 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="border-t px-3.5 py-5 text-center text-sm text-muted-foreground">{children}</div>
 }
 
+/** Der Hinweis auf Seiten, die den aktuellen Stand von Blizzard brauchen. */
+export function NoLadder() {
+  return (
+    <div className="rounded-xl border bg-card">
+      <Empty>
+        This needs the current listings. Run <code>python -m collector publish</code> with Blizzard credentials in{" "}
+        <code>.env</code> to fetch them.
+      </Empty>
+    </div>
+  )
+}
+
 export function LinkButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" onClick={onClick} className="text-muted-foreground hover:text-foreground hover:underline">

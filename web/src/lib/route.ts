@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 
 export const PAGES = [
   "opportunities",
+  "buy",
   "crafting",
   "flips",
   "low",

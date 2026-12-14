@@ -5,6 +5,7 @@ import {
   ChartNoAxesColumn,
   FlaskConical,
   LayoutDashboard,
+  ListChecks,
   Moon,
   RefreshCw,
   Search,
@@ -37,6 +38,7 @@ import {
 import { formatDateTime, formatInt } from "@/lib/format"
 import type { Page } from "@/lib/route"
 import { craftProfit } from "@/lib/trade"
+import { BuyPage } from "@/pages/buy"
 import { ItemPage } from "@/pages/item"
 import { CraftingPage, FlipsPage, MarketPage, WatchlistPage } from "@/pages/lists"
 import { OpportunitiesPage } from "@/pages/opportunities"
@@ -146,6 +148,7 @@ function Shell() {
   const professions = Object.entries(app.professions)
   const pages: Record<Page, ReactNode> = {
     opportunities: <OpportunitiesPage onSetProfessions={() => setProfessionsOpen(true)} />,
+    buy: <BuyPage />,
     crafting: <CraftingPage />,
     flips: <FlipsPage />,
     low: <LowPage />,
@@ -167,6 +170,7 @@ function Shell() {
           <span className="hidden lg:inline">Forever AH</span>
         </div>
         {nav("opportunities", "Opportunities", LayoutDashboard)}
+        {hasLadder && nav("buy", "Buy now", ListChecks, app.buy.picks.length)}
         {app.crafts.length > 0 && nav("crafting", "Crafting", FlaskConical, profitable)}
         {app.flips.length > 0 && nav("flips", "Vendor flips", Store, app.flips.length)}
         {hasLadder && nav("low", "Buy low", ArrowDownToLine, app.trades.lowSteady.length)}

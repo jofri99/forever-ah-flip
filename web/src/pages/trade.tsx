@@ -16,7 +16,7 @@ import {
 import { DataTable } from "@/components/data-table"
 import type { DataColumn } from "@/components/data-table"
 import { Count, Dash, Money, Profit, Share } from "@/components/money"
-import { CountNote, Empty, FilterBar, PageHeader, SearchInput } from "@/components/page"
+import { CountNote, FilterBar, NoLadder, PageHeader, SearchInput } from "@/components/page"
 import { GoldField, HorizonField } from "@/components/assumptions"
 import { useApp } from "@/lib/app"
 import { formatDays, formatHours, formatInt } from "@/lib/format"
@@ -45,17 +45,6 @@ function PastResets({ row, days }: { row: MarketRow | undefined; days: number | 
     >
       {formatHours(row.reset_hold_hours)} <span className="text-muted-foreground">· {row.resets_seen}×</span>
     </span>
-  )
-}
-
-function NoLadder() {
-  return (
-    <div className="rounded-xl border bg-card">
-      <Empty>
-        This needs the current listings. Run <code>python -m collector publish</code> with Blizzard credentials in{" "}
-        <code>.env</code> to fetch them.
-      </Empty>
-    </div>
   )
 }
 

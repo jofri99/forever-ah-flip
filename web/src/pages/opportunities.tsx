@@ -1,10 +1,10 @@
 import { useMemo } from "react"
-import type { ReactNode } from "react"
 import { User } from "lucide-react"
 
 import { CooldownBadge, CountBadge, FallBadge, SpikeBadge, Tag, Toggle, TrendBadge, WarnBadge } from "@/components/bits"
 import { Money } from "@/components/money"
 import { Empty, LinkButton, PageHeader, Panel } from "@/components/page"
+import { PanelRow } from "@/components/panel-row"
 import { Button } from "@/components/ui/button"
 import { useApp } from "@/lib/app"
 import { formatDays, formatInt, moneyText } from "@/lib/format"
@@ -15,25 +15,6 @@ import type { BelowVendor } from "@/lib/trade"
 import type { Craft, VendorFlip } from "@/lib/types"
 
 const TOP = 6
-
-/** Eine Gelegenheit: links was, rechts was sie bringt, darunter woraus sich das ergibt. */
-function Row({ itemId, title, value, detail }: { itemId: number; title: ReactNode; value: ReactNode; detail: string }) {
-  const { route, select, open } = useApp()
-  return (
-    <button
-      type="button"
-      onClick={() => select(itemId)}
-      onDoubleClick={() => open(itemId)}
-      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 border-t px-3.5 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none ${
-        route.id === itemId ? "bg-muted shadow-[inset_2px_0_0_var(--foreground)]" : ""
-      }`}
-    >
-      <span className="flex min-w-0 items-center gap-1.5 font-medium">{title}</span>
-      <span className="text-right font-semibold tabular-nums">{value}</span>
-      <span className="col-span-2 truncate text-xs text-muted-foreground">{detail}</span>
-    </button>
-  )
-}
 
 const Name = ({ children }: { children: string }) => <span className="truncate">{children}</span>
 const perDay = (value: number) => (
@@ -118,7 +99,7 @@ export function OpportunitiesPage({ onSetProfessions }: { onSetProfessions: () =
             {crafts.slice(0, TOP).map(({ craft, day }) => {
               const row = app.rows.get(craft.item_id)
               return (
-                <Row
+                <PanelRow
                   key={craft.recipe_id}
                   itemId={craft.item_id}
                   title={
@@ -150,7 +131,7 @@ export function OpportunitiesPage({ onSetProfessions }: { onSetProfessions: () =
             {flips.slice(0, TOP).map(({ flip, day }) => {
               const row = app.rows.get(flip.item_id)
               return (
-                <Row
+                <PanelRow
                   key={flip.item_id}
                   itemId={flip.item_id}
                   title={
@@ -179,7 +160,7 @@ export function OpportunitiesPage({ onSetProfessions }: { onSetProfessions: () =
             {low.slice(0, TOP).map((p) => {
               const row = app.rows.get(p.itemId)
               return (
-                <Row
+                <PanelRow
                   key={p.itemId}
                   itemId={p.itemId}
                   title={
@@ -209,7 +190,7 @@ export function OpportunitiesPage({ onSetProfessions }: { onSetProfessions: () =
             {resets.slice(0, TOP).map((p) => {
               const row = app.rows.get(p.itemId)
               return (
-                <Row
+                <PanelRow
                   key={p.itemId}
                   itemId={p.itemId}
                   title={
@@ -238,7 +219,7 @@ export function OpportunitiesPage({ onSetProfessions }: { onSetProfessions: () =
           {below.slice(0, TOP).map((entry) => {
             const row = app.rows.get(entry.itemId)
             return (
-              <Row
+              <PanelRow
                 key={entry.itemId}
                 itemId={entry.itemId}
                 title={<Name>{app.name(entry.itemId)}</Name>}

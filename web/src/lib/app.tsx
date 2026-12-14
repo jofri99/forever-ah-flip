@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useMemo } from "react"
 import type { ReactNode } from "react"
 
+import { buyList } from "./buylist"
+import type { BuyList } from "./buylist"
 import { cheapestRows, craftsByItem, groupReagents, usedIn } from "./rows"
 import { useRoute } from "./route"
 import type { Page, Route } from "./route"
@@ -100,6 +102,8 @@ export interface AppValue extends AppData {
   trades: Trades
   /** Der Kauf-Score je Item, wie die Annahmen ihn gerade ergeben. */
   scores: Map<number, BuyScore>
+  /** Die Kaufliste: was sich jetzt zu kaufen lohnt, so weit das Gold reicht. */
+  buy: BuyList
   route: Route
   /** Wechselt die Seite. Das Item in der Seitenleiste bleibt offen. */
   go: (page: Page) => void
@@ -176,6 +180,8 @@ export function AppProvider({ data, children }: { data: AppData; children: React
     return map
   }, [data, a])
 
+  const buy = useMemo(() => buyList(data.rows.values(), scores, a), [data, scores, a])
+
   const go = useCallback(
     (page: Page) => navigate({ page, id: route.page === "item" ? null : route.id }),
     [navigate, route],
@@ -209,6 +215,7 @@ export function AppProvider({ data, children }: { data: AppData; children: React
       clearCart,
       trades,
       scores,
+      buy,
       route,
       go,
       select,
@@ -216,7 +223,7 @@ export function AppProvider({ data, children }: { data: AppData; children: React
       back,
       name,
     }),
-    [data, a, setA, professions, setProfessions, watch, toggleWatch, cart, setCartQuantity, clearCart, trades, scores, route, go, select, open, back, name],
+    [data, a, setA, professions, setProfessions, watch, toggleWatch, cart, setCartQuantity, clearCart, trades, scores, buy, route, go, select, open, back, name],
   )
   return <Context.Provider value={value}>{children}</Context.Provider>
 }

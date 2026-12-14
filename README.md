@@ -415,6 +415,7 @@ Links die Navigation, oben die Annahmen, in der Mitte die Seite, rechts das gewa
 | Seite | Zeigt |
 |---|---|
 | **Opportunities** | die besten Treffer jeder Art nebeneinander, sortiert nach dem, was am Tag realistisch drin ist |
+| **Buy now** | die Kaufliste: was sich jetzt zu kaufen lohnt, die besten zuerst, so weit das Gold reicht |
 | **Crafting** | jedes Rezept, dessen Ergebnis im Auktionshaus steht: Zutaten, Erloes, Gewinn, Verkaeufe |
 | **Vendor flips** | was ein Haendler guenstiger verkauft als das Auktionshaus |
 | **Buy low** | Angebote deutlich unter dem ueblichen Preis: kaufen, zum ueblichen Preis wieder einstellen |
@@ -481,6 +482,19 @@ einen Abwaertstrend (mal 0,25) und fuer schnellen Nachschub (mal 0,8). Ab 70 hei
 *Strong*, ab 40 *Decent*, ab 15 *Thin*, darunter *Skip*. Er haengt an den Annahmen und am
 eingetragenen Gold und aendert sich mit ihnen.
 
+**Buy now** macht aus dem Score eine Liste von Auftraegen: je Item wie viele Stueck, bis zu
+welchem Preis, was es kostet, welches Angebot danach stehen bleibt und was es ueblicherweise
+bringt. Auf der Liste steht, was mindestens 40 Punkte hat und nicht im Abwaertstrend ist -
+die besten zuerst, bis das eingetragene Gold verplant ist. Die Liste laesst sich als Text
+kopieren. Drei Karten darunter zeigen, was knapp nicht darauf steht:
+
+- *Sliding prices*: guter Score, aber der Tagespreis faellt um 3 % am Tag oder mehr und
+  mindestens 60 % der Tagespaare laufen mit - noch kein Abwaertstrend, aber kein sauberer Kauf.
+- *No gold left for*: guter Score, aber das Gold ist schon verplant.
+- *Resets that pass a strict check*: Resets mit dem Urteil "machbar", deren Preis nicht
+  rutscht, zuletzt beim ueblichen stand und bei denen fruehere Resets des Items so lange
+  hielten, wie dieser zum Verkaufen braucht.
+
 **Das Item.** Ein Klick auf eine Zeile oeffnet es in der Seitenleiste, die Pfeiltasten
 blaettern, Doppelklick oder Enter oeffnet die Vollseite. Dort steht alles:
 
@@ -535,6 +549,7 @@ in Ortszeit, hell und dunkel folgen dem System oder dem Knopf oben rechts.
 web/src/
   lib/trade.ts       die Rechnung: Rezepte, Flips, Low Buy, Reset, Nachschub, Trend, Urteil
   lib/score.ts       der Kauf-Score und seine Teile
+  lib/buylist.ts     die Kaufliste: die besten Kaeufe, so weit das Gold reicht
   lib/relist.ts      der Preis zum Wiedereinstellen: Rueckblick ueber den Verlauf
   lib/resets.ts      Resets im Verlauf erkennen und messen, wie lange sie hielten
   lib/app.tsx        geladene Daten, Annahmen, Berufe, Merk- und Einkaufsliste als ein Kontext
