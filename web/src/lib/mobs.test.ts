@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { dropValue, isRareSpawn, mobLevel, mobLine, mobLines, mobPlace } from "./mobs"
+import { dropValue, isFarmableMob, isRareSpawn, isUnknown, mobLevel, mobLine, mobLines, mobPlace } from "./mobs"
 import { marketRow, mob } from "./test-fixtures"
 import { DEFAULT_ASSUMPTIONS } from "./trade"
 import type { MarketRow, MobDrop } from "./types"
@@ -94,5 +94,11 @@ describe("Mob-Farms", () => {
     // Ein Weltboss, den die Daten nicht als Boss fuehren: sein Level verraet ihn.
     expect(isRareSpawn(mob({ creature_id: 3, min_level: 63, max_level: 63 }))).toBe(true)
     expect(isRareSpawn(mob({ creature_id: 4, min_level: 60, max_level: 61 }))).toBe(false)
+    // Weder Level noch Ort: damit laesst sich nichts planen. Eines von beiden genuegt.
+    const nowhere = mob({ creature_id: 5, min_level: null, max_level: null })
+    expect(isUnknown(nowhere)).toBe(true)
+    expect(isUnknown({ ...nowhere, instance: "Stratholme" })).toBe(false)
+    expect(isUnknown(mob({ creature_id: 6 }))).toBe(false)
+    expect([wolf, nowhere, mob({ creature_id: 7, rank: "rare" })].map(isFarmableMob)).toEqual([true, false, false])
   })
 })

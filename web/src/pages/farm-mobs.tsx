@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useApp } from "@/lib/app"
 import { formatAmount, formatInt } from "@/lib/format"
 import { useMobs } from "@/lib/mob-data"
-import { isRareSpawn, KILLS, mobLevel, mobLines, mobPlace } from "@/lib/mobs"
+import { isFarmableMob, isRareSpawn, isUnknown, KILLS, mobLevel, mobLines, mobPlace } from "@/lib/mobs"
 import type { MobLine } from "@/lib/mobs"
 import { matches } from "@/lib/rows"
 
@@ -133,7 +133,7 @@ export function MobFarm() {
     () =>
       lines.filter(
         ({ mob, drops }) =>
-          (!common || !isRareSpawn(mob)) &&
+          (!common || isFarmableMob(mob)) &&
           (!world || mob.instance == null) &&
           (upTo == null || (mob.max_level ?? mob.min_level ?? Infinity) <= upTo) &&
           matches(query, mob.name, mobPlace(mob), ...drops.slice(0, 3).map((drop) => app.name(drop.itemId))),
@@ -156,6 +156,7 @@ export function MobFarm() {
             {mob.rank === "normal" && isRareSpawn(mob) && (
               <Tag title="Above every player's level: a world or raid mob">Raid</Tag>
             )}
+            {isUnknown(mob) && <Tag title="Neither level nor place is known: mostly event or raid mobs from Classic data">Unknown</Tag>}
             {mob.instance && <Tag solid>Instance</Tag>}
           </NameCell>
         ),
@@ -243,7 +244,7 @@ export function MobFarm() {
             onChange={(event) => setLevel(event.target.value.replace(/\D/g, "").slice(0, 2))}
           />
         </Assume>
-        <Toggle id="mobs-common" label="Hide rares and bosses" checked={common} onChange={setCommon} />
+        <Toggle id="mobs-common" label="Farmable only" checked={common} onChange={setCommon} />
         <Toggle id="mobs-world" label="Hide instances" checked={world} onChange={setWorld} />
         <CountNote count={rows.length} noun="mob" />
       </FilterBar>
@@ -269,8 +270,9 @@ export function MobFarm() {
       </div>
       <Hint className="mt-2">
         Drop chances come from ForeverDB: seen by players in Forever where “Seen” says so, Classic data otherwise,
-        and many rest on few kills. How fast a mob dies and respawns is not in the data, so nothing here is per
-        hour. {state.status === "ready" && <>{formatInt(state.data.mobs.length)} mobs have loot that is on the auction house.</>}
+        and many rest on few kills. “Farmable only” leaves out rares, bosses, mobs above level 61 and mobs of
+        which neither level nor place is known. How fast a mob dies and respawns is not in the data, so nothing
+        here is per hour. {state.status === "ready" && <>{formatInt(state.data.mobs.length)} mobs have loot that is on the auction house.</>}
       </Hint>
     </>
   )

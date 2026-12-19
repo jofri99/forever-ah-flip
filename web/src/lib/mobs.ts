@@ -142,6 +142,19 @@ export function isRareSpawn(mob: Mob): boolean {
   return mob.rank !== "normal" || (mob.min_level ?? 0) >= BOSS_LEVEL
 }
 
+/**
+ * Von dem Gegner ist weder Level noch Ort bekannt. Meist sind das Ereignis- oder
+ * Raidgegner, die nur aus Classic stammen - planen laesst sich damit nichts.
+ */
+export function isUnknown(mob: Mob): boolean {
+  return mob.min_level == null && mob.max_level == null && mobPlace(mob) == null
+}
+
+/** Am Stueck zu farmen: kein seltener Gegner, kein Boss, kein Raidgegner, und man weiss, wo er steht oder wie stark er ist. */
+export function isFarmableMob(mob: Mob): boolean {
+  return !isRareSpawn(mob) && !isUnknown(mob)
+}
+
 /** Wo ein Gegner steht: in seiner Instanz, sonst in seiner Zone. */
 export function mobPlace(mob: Mob): string | null {
   return mob.instance ?? mob.zone

@@ -539,9 +539,10 @@ mehr, gilt dessen Preis. Gerechnet wird in Runden von 100 Kills:
   in Forever gesehen haben. Der Rest stammt aus Classic.
 
 Ein Klick auf einen Gegner schluesselt seine Beute auf: Chance, Stueck aus 100 Kills, wie
-viele davon sich absetzen lassen, Preis und Beitrag. Seltene Gegner und Bosse sind
-ausgeblendet, solange *Hide rares and bosses* an ist; *Up to level* begrenzt auf Gegner bis
-zu einem Level. Am Item steht umgekehrt, welche Gegner es fallen lassen (*Dropped by*).
+viele davon sich absetzen lassen, Preis und Beitrag. Solange *Farmable only* an ist, fehlen
+seltene Gegner, Bosse, Gegner ab Level 62 (Welt- und Raidgegner, auch wo die Daten sie nicht
+als Boss fuehren) und Gegner, von denen weder Level noch Ort bekannt ist. *Up to level*
+begrenzt auf Gegner bis zu einem Level. Am Item steht umgekehrt, welche Gegner es fallen lassen (*Dropped by*).
 
 Was die Zahlen nicht wissen: wie schnell ein Gegner stirbt und wieder erscheint - darum steht
 nirgends ein Ertrag je Stunde. Muenzen und Beute, die niemand handelt, fehlen ganz, und viele
