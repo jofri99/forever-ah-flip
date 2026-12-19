@@ -91,5 +91,8 @@ describe("Mob-Farms", () => {
     expect([wolf, mob({ creature_id: 1, rank: "rare" }), mob({ creature_id: 2, rank: "boss" })].map(isRareSpawn)).toEqual([
       false, true, true,
     ])
+    // Ein Weltboss, den die Daten nicht als Boss fuehren: sein Level verraet ihn.
+    expect(isRareSpawn(mob({ creature_id: 3, min_level: 63, max_level: 63 }))).toBe(true)
+    expect(isRareSpawn(mob({ creature_id: 4, min_level: 60, max_level: 61 }))).toBe(false)
   })
 })

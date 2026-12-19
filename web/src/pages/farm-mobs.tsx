@@ -153,6 +153,9 @@ export function MobFarm() {
           <NameCell name={mob.name}>
             {mob.rank === "rare" && <Tag title="A rare spawn: not there to be farmed in a row">Rare</Tag>}
             {mob.rank === "boss" && <Tag title="A boss: one kill per run">Boss</Tag>}
+            {mob.rank === "normal" && isRareSpawn(mob) && (
+              <Tag title="Above every player's level: a world or raid mob">Raid</Tag>
+            )}
             {mob.instance && <Tag solid>Instance</Tag>}
           </NameCell>
         ),

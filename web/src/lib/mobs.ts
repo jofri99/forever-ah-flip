@@ -131,9 +131,15 @@ export function mobLines(
   return lines
 }
 
-/** Ein Gegner, den man nicht am Stueck farmt: er erscheint selten oder nur einmal je Instanz. */
+/**
+ * Ab diesem Level steht ein Gegner ueber jedem Spieler: das sind Welt- und Raidbosse und
+ * ihr Gefolge, auch wo die Daten sie nicht als Boss fuehren (Azuregos etwa).
+ */
+export const BOSS_LEVEL = 62
+
+/** Ein Gegner, den man nicht am Stueck farmt: er erscheint selten, nur einmal je Instanz, oder ist ein Raidgegner. */
 export function isRareSpawn(mob: Mob): boolean {
-  return mob.rank !== "normal"
+  return mob.rank !== "normal" || (mob.min_level ?? 0) >= BOSS_LEVEL
 }
 
 /** Wo ein Gegner steht: in seiner Instanz, sonst in seiner Zone. */
