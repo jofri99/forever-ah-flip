@@ -1,7 +1,7 @@
 """Das Schema der Stammdaten: die festen Tabellen der lokalen Datenbank.
 
 Stammdaten aendern sich nur mit einem neuen Spielstand - Items, Haendler und ihr
-Sortiment, Rezepte und ihre Zutaten, Quests und was sie verlangen. Sie liegen als Tabellen mit Schluesseln in der
+Sortiment, Rezepte und ihre Zutaten, Quests und was sie verlangen, Gegner und ihre Beute. Sie liegen als Tabellen mit Schluesseln in der
 Datenbank. Was sich stuendlich aendert - Staende, Verkaeufe, Preise - bleibt in den
 Parquet-Dateien des Warehouse, und die Datenbank schaut mit Sichten darauf.
 
@@ -9,10 +9,11 @@ Parquet-Dateien des Warehouse, und die Datenbank schaut mit Sichten darauf.
            ├─< recipe_reagents >─┐
            ├─< recipe_items >────┼── recipes
            ├── recipes.item_id ──┘      (was ein Rezept herstellt)
-           └─< quest_items >──── quests  (was eine Quest verlangt oder beginnt)
+           ├─< quest_items >──── quests  (was eine Quest verlangt oder beginnt)
+           └─< creature_drops >── creatures  (was ein Gegner fallen laesst)
 
 Ein Primaerschluessel haelt jede Zeile eindeutig. Die Zeilen eines Rezepts, eines
-Haendlers und einer Quest haengen ueber einen Fremdschluessel an ihrem Kopf. Verweise auf Items sind
+Haendlers, einer Quest und eines Gegners haengen ueber einen Fremdschluessel an ihrem Kopf. Verweise auf Items sind
 bewusst keine Fremdschluessel: ForeverDB nennt Zutaten und Ergebnisse, die in seiner
 eigenen Item-Liste fehlen, und daran soll der Bau nicht scheitern. `db` zaehlt diese
 Verweise stattdessen und nennt sie.
@@ -153,6 +154,34 @@ TABLES: dict[str, str] = {
             PRIMARY KEY (quest_id, item_id, role)
         )
     """,
+    # Ein Gegner, der etwas fallen laesst. Viele haben keinen bekannten Fundort.
+    "creatures": """
+        CREATE TABLE creatures (
+            creature_id     INTEGER PRIMARY KEY,
+            name            VARCHAR,
+            min_level       INTEGER,
+            max_level       INTEGER,
+            rank            VARCHAR NOT NULL, -- normal, rare oder boss
+            instance_map_id INTEGER,          -- steht nur bei Gegnern in einer Instanz
+            instance        VARCHAR,          -- ihr Name
+            zone            VARCHAR,          -- wo die meisten bekannten Fundorte liegen
+            x               DOUBLE,           -- Mitte dieser Fundorte, in Prozent der Karte
+            y               DOUBLE,
+            spots           INTEGER NOT NULL, -- Zahl der bekannten Fundorte
+            url             VARCHAR
+        )
+    """,
+    # Die Beute: eine Zeile je Gegner und Item.
+    "creature_drops": """
+        CREATE TABLE creature_drops (
+            creature_id INTEGER NOT NULL REFERENCES creatures (creature_id),
+            item_id     INTEGER NOT NULL,
+            chance      DOUBLE NOT NULL,     -- in Prozent
+            confirmed   BOOLEAN NOT NULL,    -- in Forever gesehen, nicht nur aus Classic uebernommen
+            kills       INTEGER,             -- auf wie vielen Kills die Chance beruht, wo bekannt
+            PRIMARY KEY (creature_id, item_id)
+        )
+    """,
 }
 
 # Woraus die Datenbank gebaut wurde. Daran erkennt sie, dass Stammdaten sich geaendert haben.
@@ -166,4 +195,5 @@ ITEM_REFERENCES: tuple[tuple[str, str], ...] = (
     ("recipe_reagents", "item_id"),
     ("recipe_items", "item_id"),
     ("quest_items", "item_id"),
+    ("creature_drops", "item_id"),
 )

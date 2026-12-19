@@ -15,6 +15,8 @@ import type {
   LadderRow,
   MarketRow,
   Meta,
+  Mob,
+  MobDrop,
   Names,
   QuestNeed,
   SeriesPoint,
@@ -161,6 +163,51 @@ export async function loadLadder(meta: Meta): Promise<Map<number, Tier[]>> {
     else ladder.set(row.item_id, [[row.price, row.quantity]])
   }
   return ladder
+}
+
+/** Gegner und Beute, von beiden Seiten her nachschlagbar. */
+export interface MobData {
+  mobs: Mob[]
+  byId: Map<number, Mob>
+  /** Je Gegner seine Beute, die haeufigste zuerst. */
+  drops: Map<number, MobDrop[]>
+  /** Je Item die Gegner, die es fallen lassen, die mit der hoechsten Chance zuerst. */
+  byItem: Map<number, MobDrop[]>
+}
+
+let mobData: { version: string; promise: Promise<MobData> } | null = null
+
+/**
+ * Gegner und ihre Beute - nur mit lokalem Abzug der Gegner. Geladen wird einmal je Build
+ * und erst, wenn eine Ansicht danach fragt: die Dateien sind groesser als der Rest.
+ */
+export function loadMobs(meta: Meta): Promise<MobData> {
+  if (mobData?.version !== meta.built_at) {
+    const promise = (async () => {
+      const [mobs, rows] = await Promise.all([
+        loadOptional<Mob>("mobs.parquet", meta, meta.mobs != null),
+        loadOptional<MobDrop>("mob_drops.parquet", meta, meta.mobs != null),
+      ])
+      const drops = new Map<number, MobDrop[]>()
+      const byItem = new Map<number, MobDrop[]>()
+      for (const row of rows) {
+        const ofMob = drops.get(row.creature_id)
+        if (ofMob) ofMob.push(row)
+        else drops.set(row.creature_id, [row])
+        const ofItem = byItem.get(row.item_id)
+        if (ofItem) ofItem.push(row)
+        else byItem.set(row.item_id, [row])
+      }
+      for (const list of byItem.values()) list.sort((x, y) => y.chance - x.chance)
+      return { mobs, byId: new Map(mobs.map((mob) => [mob.creature_id, mob])), drops, byItem }
+    })()
+    // Schlaegt das Laden fehl, soll der naechste Versuch neu beginnen.
+    promise.catch(() => {
+      if (mobData?.promise === promise) mobData = null
+    })
+    mobData = { version: meta.built_at, promise }
+  }
+  return mobData.promise
 }
 
 /** Namen sind optional. meta.json sagt, ob es die Datei gibt. */

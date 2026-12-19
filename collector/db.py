@@ -29,7 +29,7 @@ from typing import Any
 
 import duckdb
 
-from . import crafting, foreverdb_dump, names, quests, schema, store
+from . import crafting, creatures, foreverdb_dump, names, quests, schema, store
 from .config import AH_KEEP, UNREACHABLE_SIDE, Settings
 
 DB_NAME = "forever.duckdb"
@@ -152,7 +152,7 @@ def _foreverdb_views(con: duckdb.DuckDBPyConnection, settings: Settings) -> list
     directory = foreverdb_dump.dump_dir(settings)
     created = []
     for name in foreverdb_dump.LISTS:
-        if name == "quests":
+        if name in ("quests", "creatures", "dungeons"):
             continue                      # mit festen Spalten, siehe unten
         target = directory / f"{name}.jsonl"
         view = f"foreverdb_{name}"
@@ -209,6 +209,17 @@ def _foreverdb_views(con: duckdb.DuckDBPyConnection, settings: Settings) -> list
         created.append("foreverdb_quests")
     else:
         _empty_view(con, "foreverdb_quests", quests.QUEST_COLUMNS)
+    # Gegner samt Beute und die Instanzen, ebenfalls mit festen Spalten. Die Gegner kommen
+    # aus den einzeln abgezogenen Details: nur dort steht die Beute.
+    for view, source, columns in (
+        ("foreverdb_creatures", creatures.creatures_source(settings), creatures.CREATURE_COLUMNS),
+        ("foreverdb_dungeons", creatures.dungeons_source(settings), creatures.DUNGEON_COLUMNS),
+    ):
+        if source is not None:
+            con.execute(f"CREATE OR REPLACE VIEW {view} AS {source}")
+            created.append(view)
+        else:
+            _empty_view(con, view, columns)
     # Abklingzeit und Zauberzeit aus der Spell-Liste - leer, solange es die nicht gibt.
     con.execute(f"CREATE OR REPLACE VIEW spell_timing AS {crafting.spell_timing_source(settings)}")
     return created
@@ -319,6 +330,7 @@ def _static_selects() -> dict[str, str]:
         "vendor_prices": crafting.vendor_prices_select(CRAFT_VENDORS),
         **crafting.MODEL,
         **quests.MODEL,
+        **creatures.MODEL,
     }
 
 
@@ -490,6 +502,8 @@ def build(settings: Settings) -> dict[str, Any]:
         present.setdefault("foreverdb_vendor_details", False)
         present.setdefault("foreverdb_recipes", False)
         present.setdefault("foreverdb_quests", False)
+        present.setdefault("foreverdb_creatures", False)
+        present.setdefault("foreverdb_dungeons", False)
         con.execute(MACROS)
 
         # 2. Die Stammdaten in feste Tabellen. Erst alle anlegen, dann in derselben

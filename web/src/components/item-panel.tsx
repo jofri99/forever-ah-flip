@@ -4,6 +4,7 @@ import { ExternalLink, Maximize2, X } from "lucide-react"
 import { Hint, StarButton, Stat } from "@/components/bits"
 import {
   CraftSection,
+  DropsSection,
   ItemTags,
   QuestsSection,
   TradeSection,
@@ -82,6 +83,7 @@ export function ItemPanel({ itemId }: { itemId: number }) {
         <CraftSection itemId={itemId} />
         <UsedInSection itemId={itemId} />
         <QuestsSection itemId={itemId} />
+        <DropsSection itemId={itemId} />
         <VendorsSection itemId={itemId} />
       </div>
     </aside>

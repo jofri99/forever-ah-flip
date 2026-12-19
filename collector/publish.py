@@ -39,7 +39,7 @@ from typing import Any
 
 import duckdb
 
-from . import collect, crafting, foreverdb_dump, names, quests, store
+from . import collect, crafting, creatures, foreverdb_dump, names, quests, store
 from .config import AH_KEEP, ROOT, UNREACHABLE_QUEST_SIDE, UNREACHABLE_SIDE, Settings
 
 HOURLY = "hourly.parquet"
@@ -51,6 +51,8 @@ CRAFTS = "crafts.parquet"               # ebenso: braucht den Abzug der Rezepte
 CRAFT_REAGENTS = "craft_reagents.parquet"
 ITEM_VENDORS = "item_vendors.parquet"   # ebenso: braucht den Abzug der Haendler
 QUEST_ITEMS = "quest_items.parquet"     # ebenso: braucht den Abzug der Quests
+MOBS = "mobs.parquet"                   # ebenso: braucht den Abzug der Gegner
+MOB_DROPS = "mob_drops.parquet"
 LADDER = "ladder.parquet"               # optional: braucht den aktuellen Stand von Blizzard
 
 # Der uebliche Preis zaehlt nur die letzten Tage: was davor war - der Preissturz nach dem
@@ -600,6 +602,43 @@ def _build_quest_items(con: duckdb.DuckDBPyConnection, settings: Settings) -> in
     return con.execute("SELECT count(*) FROM quest_items_out").fetchone()[0]
 
 
+def _build_mobs(con: duckdb.DuckDBPyConnection, settings: Settings) -> int | None:
+    """Gegner, deren Beute im Auktionshaus steht, und diese Beute mit Chance.
+
+    Was ein Kill bringt, rechnet die Oberflaeche: es haengt am Preis von jetzt und an den
+    Annahmen des Nutzers. Hier entsteht nur, womit sie rechnet. Setzt die Tabelle `market`
+    voraus. Gibt None zurueck, wenn es keinen Abzug der Gegner gibt.
+    """
+    source = creatures.creatures_source(settings)
+    if source is None:
+        return None
+    table = "CREATE OR REPLACE TEMP TABLE"
+    con.execute(f"{table} foreverdb_creatures AS {source}")
+    dungeons = creatures.dungeons_source(settings)
+    con.execute(
+        f"{table} foreverdb_dungeons AS {dungeons}" if dungeons is not None
+        else f"{table} foreverdb_dungeons ({creatures.DUNGEON_COLUMNS})"
+    )
+    con.execute(creatures.model_sql(table))
+    con.execute(
+        f"""
+        {table} mob_drops_out AS
+        SELECT creature_id::INTEGER AS creature_id, item_id::INTEGER AS item_id,
+               chance::DOUBLE AS chance, confirmed
+        FROM creature_drops
+        WHERE item_id IN (SELECT item_id FROM market);
+
+        {table} mobs_out AS
+        SELECT creature_id::INTEGER AS creature_id, name, min_level::INTEGER AS min_level,
+               max_level::INTEGER AS max_level, rank, instance, zone, x::DOUBLE AS x, y::DOUBLE AS y,
+               spots::INTEGER AS spots
+        FROM creatures
+        WHERE creature_id IN (SELECT creature_id FROM mob_drops_out);
+        """
+    )
+    return con.execute("SELECT count(*) FROM mobs_out").fetchone()[0]
+
+
 def _iso(epoch_seconds: int | None) -> str | None:
     if epoch_seconds is None:
         return None
@@ -699,6 +738,18 @@ def build(
                 order_by="item_id, level, quest_id, role", compression=COMPRESSION,
             )
 
+        # Und fuer die Mob-Farms: nur mit dem Abzug der Gegner.
+        mob_rows = _build_mobs(con, settings)
+        if mob_rows is None:
+            (out_dir / MOBS).unlink(missing_ok=True)
+            (out_dir / MOB_DROPS).unlink(missing_ok=True)
+        else:
+            store.write_parquet(con, "mobs_out", out_dir / MOBS, order_by="creature_id", compression=COMPRESSION)
+            store.write_parquet(
+                con, "mob_drops_out", out_dir / MOB_DROPS,
+                order_by="creature_id, chance DESC, item_id", compression=COMPRESSION,
+            )
+
         # Ohne Namen zeigt die Seite "Item 2589". Zuerst gilt Blizzards Name. Wo Blizzard
         # ein Item nicht kennt, fuellt ein lokaler Abzug von ForeverDB auf - den gibt es
         # nur auf diesem Rechner, in Actions also nie.
@@ -751,6 +802,7 @@ def build(
         "crafts": craft_rows,
         "item_vendors": vendor_rows,
         "quest_items": quest_rows,
+        "mobs": mob_rows,
         # Die Preisleiter und von wann sie ist - oder null ohne aktuellen Stand.
         "ladder": ladder_rows,
         "live_snapshot": _iso(live_ts),
@@ -809,6 +861,8 @@ def main(
         print(f"  {CRAFTS:<15} {meta['crafts']:>9,} Zeilen")
     if meta["quest_items"] is not None:
         print(f"  {QUEST_ITEMS:<15} {meta['quest_items']:>9,} Zeilen")
+    if meta["mobs"] is not None:
+        print(f"  {MOBS:<15} {meta['mobs']:>9,} Gegner mit Beute im Auktionshaus")
     if meta["ladder"] is not None:
         print(f"  {LADDER:<15} {meta['ladder']:>9,} Preisstufen, Stand von {meta['live_snapshot']}")
     else:

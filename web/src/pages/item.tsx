@@ -4,7 +4,14 @@ import { ArrowLeft, ExternalLink } from "lucide-react"
 import { Hint, StarButton, Stat, Tag } from "@/components/bits"
 import { BuyScorePanel, LEVEL_LABEL } from "@/components/buy-score"
 import { Heatmap } from "@/components/heatmap"
-import { CraftSection, ItemTags, QuestsSection, UsedInSection, VendorsSection } from "@/components/item-sections"
+import {
+  CraftSection,
+  DropsSection,
+  ItemTags,
+  QuestsSection,
+  UsedInSection,
+  VendorsSection,
+} from "@/components/item-sections"
 import { Change, Count, Dash, Money } from "@/components/money"
 import { PageHeader, Panel } from "@/components/page"
 import { LazyChart } from "@/components/lazy-chart"
@@ -18,6 +25,7 @@ import { formatInt, formatPercent, formatRatio, moneyText } from "@/lib/format"
 import { findResets } from "@/lib/resets"
 import type { Page } from "@/lib/route"
 import { scoreLevel } from "@/lib/score"
+import { useMobs } from "@/lib/mob-data"
 import { useSeries } from "@/lib/series"
 import { churn, isDowntrend, TREND_FIT } from "@/lib/trade"
 import type { MarketRow } from "@/lib/types"
@@ -37,6 +45,7 @@ export function ItemPage({ itemId, origin }: { itemId: number; origin: Page }) {
   const app = useApp()
   const row = app.rows.get(itemId)
   const loaded = useSeries(row)
+  const mobs = useMobs()
   const resets = useMemo(() => findResets(loaded.series), [loaded.series])
   const marks = useMemo(() => resets.map((reset) => reset.ts), [resets])
   const known = row != null || app.names[String(itemId)] != null
@@ -58,6 +67,7 @@ export function ItemPage({ itemId, origin }: { itemId: number; origin: Page }) {
   const tiers = app.ladder.get(itemId)
   const hasCrafting = app.craftsByItem.has(itemId) || app.usedIn.has(itemId)
   const hasVendors = (app.vendors.get(itemId)?.length ?? 0) > 0 || (row?.vendor_sell ?? 0) > 0
+  const hasDrops = mobs.status === "ready" && mobs.data.byItem.has(itemId)
 
   return (
     <>
@@ -209,6 +219,11 @@ export function ItemPage({ itemId, origin }: { itemId: number; origin: Page }) {
           {app.quests.has(itemId) && (
             <Panel title="Quests that need it" padded>
               <QuestsSection itemId={itemId} bare />
+            </Panel>
+          )}
+          {hasDrops && (
+            <Panel title="Dropped by" padded>
+              <DropsSection itemId={itemId} bare />
             </Panel>
           )}
           {hasVendors && (

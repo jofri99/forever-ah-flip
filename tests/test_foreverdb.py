@@ -394,6 +394,46 @@ def test_refresh_does_not_touch_the_item_details(tmp_path: Path) -> None:
     assert result["requests"] == 2 + 1 + 1 + 1 + 3
 
 
+class FakeBestiary(FakeCatalog):
+    """Drei Gegner und eine Instanz. In der Liste steht nur, wie viel Beute einer hat."""
+
+    DROPS = {1: 5, 2: 40, 3: 12}
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append({"url": url, "params": dict(params or {})})
+        if url.endswith("/creatures"):
+            rows = [{"id": i, "name": f"Mob {i}", "dropCount": count} for i, count in self.DROPS.items()]
+            return FakeResponse(200, {"data": rows, "meta": {"total": len(rows)}})
+        if url.endswith("/dungeons"):
+            return FakeResponse(200, {"data": [{"id": 36, "name": "The Deadmines"}], "meta": {"total": 1}})
+        creature_id = int(url.rsplit("/", 1)[1])
+        drops = [{"itemId": 100 + creature_id, "chancePercent": 10.0}]
+        return FakeResponse(200, {"data": {"id": creature_id, "name": f"Mob {creature_id}", "drops": drops}})
+
+
+def test_creatures_are_listed_then_fetched_with_the_richest_first(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    session = FakeBestiary()
+    client = make_client(session)
+    foreverdb_dump.dump_list(client, "creatures", tmp_path)
+    # Wer am meisten fallen laesst, kommt zuerst: ein unterbrochener Abzug hat dann schon das Wichtigste.
+    assert foreverdb_dump.creature_ids(tmp_path) == [2, 3, 1]
+
+    session.calls.clear()
+    result = foreverdb_dump.dump_item_details(
+        client, foreverdb_dump.creature_ids(tmp_path), tmp_path, max_requests=2, kind="creatures"
+    )
+    assert [c["url"].rsplit("/", 2)[-2:] for c in session.calls] == [["creatures", "2"], ["creatures", "3"]]
+    assert result["left"] == 1 and "Grenze" in result["stopped"]
+    # Der naechste Lauf holt nur noch den einen, der fehlt.
+    session.calls.clear()
+    result = foreverdb_dump.dump_item_details(client, foreverdb_dump.creature_ids(tmp_path), tmp_path, kind="creatures")
+    assert [c["url"].rsplit("/", 1)[1] for c in session.calls] == ["1"]
+    assert foreverdb_dump.details_done(tmp_path, "creatures") == {1, 2, 3}
+    assert (tmp_path / foreverdb_dump.CREATURE_DETAILS_FILE).is_file()
+
+
 class FakeProfessions(FakeCatalog):
     """Zwei Berufe: Alchemie mit 150 Rezepten auf zwei Seiten, Kochen mit zweien."""
 

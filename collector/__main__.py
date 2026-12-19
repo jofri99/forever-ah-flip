@@ -34,7 +34,9 @@ def build_parser() -> argparse.ArgumentParser:
     names.add_argument("--house", type=int, default=None, help="Auktionshaus (Vorgabe 114)")
 
     foreverdb = sub.add_parser("foreverdb", help="zieht Listen von ForeverDB lokal ab (fortsetzbar)")
-    foreverdb.add_argument("lists", nargs="*", default=["items"], help="items, vendors, quests, spells, itemsets")
+    foreverdb.add_argument(
+        "lists", nargs="*", default=["items"], help="items, vendors, quests, spells, itemsets, creatures, dungeons"
+    )
     foreverdb.add_argument("--max-requests", type=int, default=None, help="hoechstens so viele Anfragen")
     foreverdb.add_argument("--restart", action="store_true", help="von vorn beginnen statt fortsetzen")
 
@@ -51,6 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
         "foreverdb-vendors", help="zieht alle Haendler samt Sortiment und Preisen von ForeverDB ab"
     )
     vendors.add_argument("--max-requests", type=int, default=None, help="hoechstens so viele Anfragen")
+
+    creatures = sub.add_parser(
+        "foreverdb-creatures", help="zieht alle Gegner samt Beute und Drop-Chancen von ForeverDB ab (fortsetzbar)"
+    )
+    creatures.add_argument("--max-requests", type=int, default=None, help="hoechstens so viele Anfragen")
 
     recipes = sub.add_parser(
         "foreverdb-recipes", help="zieht alle Berufe mit Rezepten, Zutaten und Lernquellen von ForeverDB ab"
@@ -98,6 +105,7 @@ def _foreverdb(config, args: argparse.Namespace) -> int:
             config, scope=args.scope, max_requests=args.max_requests
         ),
         "foreverdb-vendors": lambda: foreverdb_dump.vendors_main(config, max_requests=args.max_requests),
+        "foreverdb-creatures": lambda: foreverdb_dump.creatures_main(config, max_requests=args.max_requests),
         "foreverdb-recipes": lambda: foreverdb_dump.recipes_main(config, max_requests=args.max_requests),
         "foreverdb-refresh": lambda: foreverdb_dump.refresh_main(config, max_requests=args.max_requests),
     }

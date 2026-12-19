@@ -6,7 +6,9 @@ import { CooldownBadge, Hint, ScoreMeter, Stepper, Tag, TrendBadge } from "@/com
 import { Count, Money, Profit } from "@/components/money"
 import { Button } from "@/components/ui/button"
 import { useApp } from "@/lib/app"
-import { formatHours, formatInt, formatRatio, kindLabel, moneyText } from "@/lib/format"
+import { formatAmount, formatHours, formatInt, formatRatio, kindLabel, moneyText } from "@/lib/format"
+import { useMobs } from "@/lib/mob-data"
+import { mobLevel, mobPlace } from "@/lib/mobs"
 import { relist } from "@/lib/relist"
 import { findResets, typicalHold } from "@/lib/resets"
 import { canCraft } from "@/lib/rows"
@@ -58,7 +60,7 @@ export function Line({ label, children, strong }: { label: ReactNode; children: 
 }
 
 /** Ein Name, der zum Item fuehrt. */
-function ItemLink({ itemId }: { itemId: number }) {
+export function ItemLink({ itemId }: { itemId: number }) {
   const { name, select } = useApp()
   return (
     <button
@@ -274,6 +276,68 @@ export function QuestsSection({ itemId, bare }: { itemId: number; bare?: boolean
     body
   ) : (
     <Section title="Quests" sub={`${shown.length} need${shown.length === 1 ? "s" : ""} it`}>
+      {body}
+    </Section>
+  )
+}
+
+/**
+ * Welche Gegner das Item fallen lassen, die mit der hoechsten Chance zuerst. Holt die
+ * Gegner-Daten beim ersten Mal nach; solange sie fehlen, steht hier nichts.
+ */
+export function DropsSection({ itemId, bare }: { itemId: number; bare?: boolean }) {
+  const state = useMobs()
+  if (state.status !== "ready") return null
+  const drops = state.data.byItem.get(itemId)
+  if (!drops?.length) return null
+  const body = (
+    <>
+      <table className="w-full text-sm tabular-nums">
+        <thead>
+          <tr className="text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+            <th className="py-1 font-medium">Mob</th>
+            <th className="py-1 pr-2 text-right font-medium">Level</th>
+            <th className="py-1 text-right font-medium">Chance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {drops.slice(0, 8).map((drop) => {
+            const mob = state.data.byId.get(drop.creature_id)
+            if (!mob) return null
+            const place = mobPlace(mob)
+            return (
+              <tr key={drop.creature_id} className="border-t">
+                <td className="max-w-0 w-full truncate py-1 pr-2">
+                  <a
+                    href={`https://foreverdb.net/npc/${mob.creature_id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline decoration-dotted underline-offset-4 hover:decoration-solid"
+                  >
+                    {mob.name}
+                  </a>
+                  {place && <span className="text-muted-foreground"> · {place}</span>}{" "}
+                  {mob.rank !== "normal" && <Tag>{mob.rank === "boss" ? "Boss" : "Rare"}</Tag>}
+                </td>
+                <td className="py-1 pr-2 text-right whitespace-nowrap">{mobLevel(mob)}</td>
+                <td
+                  className="py-1 text-right whitespace-nowrap"
+                  title={drop.confirmed ? "Seen in Forever" : "Classic data, not seen in Forever"}
+                >
+                  {formatAmount(drop.chance)}%
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {drops.length > 8 && <Hint className="mt-1">and {formatInt(drops.length - 8)} more mob{drops.length === 9 ? "" : "s"}</Hint>}
+    </>
+  )
+  return bare ? (
+    body
+  ) : (
+    <Section title="Dropped by" sub={`${formatInt(drops.length)} mob${drops.length === 1 ? "" : "s"}, best chance first`}>
       {body}
     </Section>
   )

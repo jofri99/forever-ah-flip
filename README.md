@@ -170,6 +170,7 @@ python -m collector foreverdb-details            # Details der Items, die Blizza
 python -m collector foreverdb-details --scope market --max-requests 500
 python -m collector foreverdb-vendors            # alle Haendler samt Sortiment und Preisen
 python -m collector foreverdb-recipes            # alle Berufe mit Rezepten, Zutaten und Lernquellen
+python -m collector foreverdb-creatures          # alle Gegner samt Beute und Drop-Chancen: daran haengen die Mob-Farms
 python -m collector foreverdb-refresh            # Items, Haendler, Sortimente, Zauber, Quests und Rezepte neu abziehen
 ```
 
@@ -199,6 +200,11 @@ Nach einem neuen Spielstand aendern sich Items, Sortimente, Zauber und Rezepte.
 eigenen Ordner, und tauscht erst aus, wenn alles vollstaendig da ist. Bis dahin, auch nach
 einem Abbruch, arbeiten Datenbank und Oberflaeche mit dem bisherigen Stand; ein erneuter
 Aufruf setzt fort. Danach folgen die Rezepte. Rund 1.700 Anfragen, gut eine Stunde.
+
+Die Gegner gehoeren nicht dazu: `foreverdb-creatures` holt erst die Liste und dann je Gegner
+die Beute, gut 4.200 Anfragen und zweieinhalb Stunden - fast das ganze Tageskontingent. Der
+Abzug haengt Zeile um Zeile an und setzt nach einem Abbruch fort; die beutereichsten Gegner
+kommen zuerst, und `publish` rechnet mit dem, was schon da ist.
 
 Drei Regeln des Anbieters bestimmen, wohin diese Daten duerfen:
 
@@ -238,7 +244,8 @@ items ─┬─< vendor_stock >── vendors
        ├─< recipe_reagents >─┐
        ├─< recipe_items >────┼── recipes
        ├── recipes.item_id ──┘
-       └─< quest_items >──── quests
+       ├─< quest_items >──── quests
+       └─< creature_drops >── creatures
 ```
 
 | Tabelle | Schluessel | Inhalt |
@@ -251,6 +258,8 @@ items ─┬─< vendor_stock >── vendors
 | `recipe_reagents` | `recipe_id`, `item_id` | die Zutaten mit Menge |
 | `recipe_items` | `recipe_id`, `item_id` | die Items, die ein Rezept lehren |
 | `quests` | `quest_id` | eine Quest: Name, Level, Fraktion (`h`, `a`, `both`), Zone |
+| `creatures` | `creature_id` | ein Gegner, der etwas fallen laesst: Level, Rang (`normal`, `rare`, `boss`), Instanz, Zone und Mitte der bekannten Fundorte |
+| `creature_drops` | `creature_id`, `item_id` | seine Beute: Chance in Prozent, `confirmed` heisst in Forever gesehen, `kills` die Zahl der Kills dahinter, wo bekannt |
 | `quest_items` | `quest_id`, `item_id`, `role` | die Items einer Quest: was sie verlangt (`objective`, mit Stueckzahl) und womit sie beginnt (`starts`); `confirmed` heisst in Forever gesehen |
 
 Die Zeilen eines Haendlers und eines Rezepts haengen ueber einen Fremdschluessel an ihrem
@@ -371,6 +380,7 @@ aktuelle.
 | `item_vendors.parquet` | ebenso: je Item die drei guenstigsten erreichbaren Haendler und wie viele es insgesamt fuehren |
 | `crafts.parquet` | nur mit lokalem Abzug der Rezepte: je Rezept, dessen Ergebnis im Auktionshaus steht, Kosten, Erloes und Gewinn |
 | `craft_reagents.parquet` | die Zutaten dieser Rezepte mit Preis und Bezugsquelle |
+| `mobs.parquet`, `mob_drops.parquet` | nur mit lokalem Abzug der Gegner: die Gegner, deren Beute im Auktionshaus steht, und diese Beute mit Chance. Geladen werden sie erst, wenn eine Ansicht sie braucht |
 | `quest_items.parquet` | nur mit lokalem Abzug der Quests: je Item im Auktionshaus die Quests der eigenen Fraktion, die es verlangen oder mit ihm beginnen |
 
 Wer ein Item will, liest am Ende von `hourly.parquet` nach, in welcher Zeilengruppe es
@@ -511,9 +521,31 @@ ueblichem Preis: wer sammelt, verkauft ueber Tage, und ein Preissprung haelt so 
 Was ein Rezept herstellt oder ein Haendler unbegrenzt verkauft, ist ausgeblendet, solange
 *Hide crafted and vendor-sold* an ist. Die Seite des Items nennt die Quests einzeln.
 
-Zwei Grenzen: Welche Quest was verlangt, stammt fast durchweg aus Classic und ist in Forever
-nicht bestaetigt - bei den handelbaren Items derzeit ausnahmslos. Und wo ein Item zu holen
-ist, steht nicht in den Daten.
+Welche Quest was verlangt, stammt fast durchweg aus Classic und ist in Forever nicht
+bestaetigt - bei den handelbaren Items derzeit ausnahmslos.
+
+Die zweite Ansicht der Seite, **Mobs**, dreht die Frage um: welchen Gegner lohnt es zu
+farmen? Je Gegner wird jede Beute bewertet - Drop-Chance mal dem, was ein Stueck nach der
+Gebuehr bringt, wieder zum niedrigeren aus aktuellem und ueblichem Preis. Zahlt ein Haendler
+mehr, gilt dessen Preis. Gerechnet wird in Runden von 100 Kills:
+
+- *Per kill* ist der Durchschnitt ueber alles, als waere der Markt unbegrenzt.
+- *100 kills* ist das, womit man rechnen kann: nur Beute, die in 100 Kills mindestens einmal
+  zu erwarten ist (Chance ab 1 %), und davon nur so viele Stueck, wie der eigene Anteil an
+  einem Tag absetzt. Der Rest geht zum Haendler, wenn der etwas zahlt. Danach wird sortiert.
+- *Lucky* ist alles Seltenere, als Durchschnitt je Runde. Ein Drop mit 0,01 % und hohem Preis
+  hebt so nicht die Rangfolge, obwohl er rechnerisch viel wert ist.
+- *Seen* sagt, welcher Anteil des verlaesslichen Erloeses auf Drop-Chancen beruht, die Spieler
+  in Forever gesehen haben. Der Rest stammt aus Classic.
+
+Ein Klick auf einen Gegner schluesselt seine Beute auf: Chance, Stueck aus 100 Kills, wie
+viele davon sich absetzen lassen, Preis und Beitrag. Seltene Gegner und Bosse sind
+ausgeblendet, solange *Hide rares and bosses* an ist; *Up to level* begrenzt auf Gegner bis
+zu einem Level. Am Item steht umgekehrt, welche Gegner es fallen lassen (*Dropped by*).
+
+Was die Zahlen nicht wissen: wie schnell ein Gegner stirbt und wieder erscheint - darum steht
+nirgends ein Ertrag je Stunde. Muenzen und Beute, die niemand handelt, fehlen ganz, und viele
+Chancen beruhen auf wenigen Kills.
 
 **Das Item.** Ein Klick auf eine Zeile oeffnet es in der Seitenleiste, die Pfeiltasten
 blaettern, Doppelklick oder Enter oeffnet die Vollseite. Dort steht alles:
@@ -556,7 +588,7 @@ blaettern, Doppelklick oder Enter oeffnet die Vollseite. Dort steht alles:
   das und nennt nur, was sicher ist. Die Stunden ueberlappen sich: die Prozentzahlen sind
   ein Anhalt, keine Vorhersage.
 - Herstellung (jede Zutat mit Preis und Bezugsquelle), Verwendung (welche Rezepte das Item
-  verbrauchen), die Quests, die es verlangen, und Haendler.
+  verbrauchen), die Quests, die es verlangen, die Gegner, die es fallen lassen, und Haendler.
 
 Dazu: `Strg+K` sucht ueber alle Items, `/` springt ins Filterfeld, `Esc` schliesst. Unter
 *My professions* traegt man Berufe und Skill ein; Rezepte darueber erscheinen blass, und die
@@ -571,6 +603,7 @@ web/src/
   lib/score.ts       der Kauf-Score und seine Teile
   lib/buylist.ts     die Kaufliste: die besten Kaeufe, so weit das Gold reicht
   lib/farm.ts        die Farm-Liste: Quest-Items im Auktionshaus und was sie bringen
+  lib/mobs.ts        Mob-Farms: was die Beute eines Gegners je Kill und je 100 Kills bringt
   lib/relist.ts      der Preis zum Wiedereinstellen: Rueckblick ueber den Verlauf
   lib/resets.ts      Resets im Verlauf erkennen und messen, wie lange sie hielten
   lib/app.tsx        geladene Daten, Annahmen, Berufe, Merk- und Einkaufsliste als ein Kontext
@@ -666,6 +699,7 @@ collector/
   schema.py     das Schema der Stammdaten: die festen Tabellen der lokalen Datenbank
   crafting.py   Rezepte, Zutaten und die Rechnung, was sich herzustellen lohnt
   quests.py     Quests und die Items, die sie verlangen
+  creatures.py  Gegner und ihre Beute mit Drop-Chancen
   db.py         lokale DuckDB-Datei: Stammdaten als Tabellen, Staende als Sichten; Kommandos db und sql
   publish.py    baut die Dateien fuer die Oberflaeche
   store.py      Pfade und Parquet-Dateien des Warehouse

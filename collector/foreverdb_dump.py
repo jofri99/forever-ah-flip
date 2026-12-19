@@ -41,6 +41,8 @@ LISTS: dict[str, str] = {
     "quests": "/quests",
     "spells": "/spells",
     "itemsets": "/itemsets",
+    "creatures": "/creatures",      # Gegner, die etwas fallen lassen - ohne die Beute selbst
+    "dungeons": "/dungeons",        # Instanzen: ihre Karten-ID steht an den Gegnern darin
 }
 
 
@@ -137,11 +139,14 @@ DETAILS_FILE = "item_details.jsonl"
 QUESTS_FILE = "quests.jsonl"        # die Liste "quests", wie dump_list sie ablegt
 DETAILS_MISSING = "item_details_missing"      # Schluessel in state.json
 VENDOR_DETAILS_FILE = "vendor_details.jsonl"
+CREATURE_DETAILS_FILE = "creature_details.jsonl"    # je Gegner die Beute mit Chance
+DUNGEONS_FILE = "dungeons.jsonl"    # die Liste "dungeons", wie dump_list sie ablegt
 
 # Was sich einzeln abziehen laesst: Pfad der API, Zieldatei, Schluessel der Fehlanzeigen.
 DETAIL_KINDS: dict[str, tuple[str, str, str]] = {
     "items": ("/items/{id}", DETAILS_FILE, DETAILS_MISSING),
     "vendors": ("/vendors/{id}", VENDOR_DETAILS_FILE, "vendor_details_missing"),
+    "creatures": ("/creatures/{id}", CREATURE_DETAILS_FILE, "creature_details_missing"),
 }
 
 
@@ -331,6 +336,51 @@ def vendors_main(settings: Settings, max_requests: int | None = None) -> int:
         )
     print(
         f"Sortimente: {result['wanted']} gewuenscht, {result['already']} schon da, "
+        f"{result['fetched']} geholt, {result['left']} offen"
+    )
+    if result["stopped"]:
+        print(f"  unterbrochen: {result['stopped']} - der naechste Lauf macht dort weiter")
+    print(f"  nach {result['file']}")
+    return 0
+
+
+def creature_ids(directory: Path) -> list[int]:
+    """Alle Gegner aus der abgezogenen Liste, die mit der meisten Beute zuerst: ein
+    unterbrochener Abzug hat dann schon die, an denen am meisten haengt."""
+    listed = directory / "creatures.jsonl"
+    if not listed.is_file() or listed.stat().st_size == 0:
+        return []
+    con = store.connect()
+    try:
+        rows = con.execute(
+            f"SELECT id FROM read_json('{store.sql_path(listed)}', format = 'newline_delimited', "
+            "columns = {'id': 'INTEGER', 'dropCount': 'INTEGER'}) "
+            "WHERE id IS NOT NULL ORDER BY dropCount DESC NULLS LAST, id"
+        ).fetchall()
+        return [row[0] for row in rows]
+    finally:
+        con.close()
+
+
+def creatures_main(settings: Settings, max_requests: int | None = None) -> int:
+    """Erst die Listen der Gegner und der Instanzen, dann je Gegner die Beute mit Chance."""
+    directory = dump_dir(settings)
+    used = 0
+    with ForeverDBClient(settings.foreverdb_key) as client:
+        for name, label in (("creatures", "Gegnern"), ("dungeons", "Instanzen")):
+            budget = None if max_requests is None else max(max_requests - used, 0)
+            listing = dump_list(client, name, directory, max_requests=budget)
+            used += listing["requests"]
+            print(f"Liste: {listing['rows']} von {listing['total']} {label}")
+            if not listing["done"]:
+                print(f"  unterbrochen: {listing['stopped']}")
+                return 0
+        budget = None if max_requests is None else max(max_requests - used, 0)
+        result = dump_item_details(
+            client, creature_ids(directory), directory, max_requests=budget, kind="creatures"
+        )
+    print(
+        f"Beute: {result['wanted']} gewuenscht, {result['already']} schon da, "
         f"{result['fetched']} geholt, {result['left']} offen"
     )
     if result["stopped"]:

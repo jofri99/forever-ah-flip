@@ -592,3 +592,54 @@ def test_quest_items_exist_only_with_a_local_quest_dump(warehouse: Settings, tmp
     assert publish.build(warehouse, out_dir=out)["quest_items"] is None
     assert not (out / publish.QUEST_ITEMS).exists()
 
+
+def creature_line(creature_id: int, name: str, level: int, zone: str | None, drops: str, boss: bool = False) -> str:
+    spot = f'[{{"uiMapId":1,"zone":"{zone}","x":50.0,"y":50.0,"seenInForever":true}}]' if zone else "[]"
+    return (
+        f'{{"id":{creature_id},"name":"{name}","minLevel":{level},"maxLevel":{level + 1},"rare":false,'
+        f'"rareElite":false,"boss":{str(boss).lower()},"instanceMapId":null,"url":null,"locations":{spot},"drops":{drops}}}\n'
+    )
+
+
+def test_mobs_exist_only_with_a_local_creature_dump(warehouse: Settings, tmp_path: Path) -> None:
+    out = tmp_path / "site"
+
+    # Ohne Abzug der Gegner - so laeuft es in Actions - gibt es die Dateien nicht.
+    meta = publish.build(warehouse, out_dir=out)
+    assert meta["mobs"] is None
+    assert not (out / publish.MOBS).exists()
+    assert not (out / publish.MOB_DROPS).exists()
+
+    # Im Auktionshaus stehen Item 100 und Item 300.
+    seen = "seen in WoW Forever"
+    classic = "Classic data (CMaNGOS)"
+    directory = foreverdb_dump.dump_dir(warehouse)
+    directory.mkdir(parents=True)
+    (directory / foreverdb_dump.CREATURE_DETAILS_FILE).write_text(
+        # Der Golem laesst Erz fallen, selten einen Barren - und etwas, das niemand handelt.
+        creature_line(
+            1, "Ore Golem", 30, "Badlands",
+            f'[{{"itemId":300,"name":"Ore","chancePercent":40.0,"source":"{seen}","kills":120}},'
+            f'{{"itemId":100,"name":"Big Bar","chancePercent":1.5,"source":"{classic}","kills":null}},'
+            f'{{"itemId":999,"name":"Pebble","chancePercent":80.0,"source":"{seen}","kills":120}}]',
+        )
+        # Die Ratte hat nichts, was im Auktionshaus steht: sie taucht nicht auf.
+        + creature_line(2, "Rat", 1, "Durotar", f'[{{"itemId":999,"name":"Pebble","chancePercent":50.0,"source":"{seen}","kills":9}}]'),
+        encoding="utf-8",
+    )
+
+    meta = publish.build(warehouse, out_dir=out)
+    assert meta["mobs"] == 1
+    assert query(
+        out / publish.MOBS, "SELECT creature_id, name, min_level, max_level, rank, instance, zone, x, y, spots FROM FILE"
+    ) == [(1, "Ore Golem", 30, 31, "normal", None, "Badlands", 50.0, 50.0, 1)]
+    # Die haeufigste Beute zuerst.
+    assert query(out / publish.MOB_DROPS, "SELECT creature_id, item_id, chance, confirmed FROM FILE") == [
+        (1, 300, 40.0, True),
+        (1, 100, 1.5, False),
+    ]
+
+    # Verschwindet der Abzug, verschwinden auch die Dateien.
+    (directory / foreverdb_dump.CREATURE_DETAILS_FILE).unlink()
+    assert publish.build(warehouse, out_dir=out)["mobs"] is None
+    assert not (out / publish.MOBS).exists() and not (out / publish.MOB_DROPS).exists()

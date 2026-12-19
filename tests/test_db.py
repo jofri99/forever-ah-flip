@@ -106,6 +106,10 @@ def test_build_creates_tables_and_views_over_every_dataset(filled: Settings) -> 
         "blizzard_items": 1,
         "craft_reagents": 0,
         "crafts": 0,
+        "creature_drops": 0,
+        "creatures": 0,
+        "foreverdb_creatures": 0,
+        "foreverdb_dungeons": 0,
         "foreverdb_item_details": 0,
         "foreverdb_items": 2,
         "foreverdb_quests": 0,
@@ -140,7 +144,7 @@ def test_reference_data_lives_in_tables_with_keys(filled: Settings) -> None:
     # Stammdaten sind Tabellen, in der Reihenfolge des Schemas ...
     assert result["tables"] == [
         "items", "vendors", "vendor_stock", "vendor_prices", "recipes", "recipe_reagents", "recipe_items",
-        "quests", "quest_items",
+        "quests", "quest_items", "creatures", "creature_drops",
     ]
     kinds = dict(
         rows(filled, "SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = 'main'")
@@ -155,6 +159,9 @@ def test_reference_data_lives_in_tables_with_keys(filled: Settings) -> None:
         "WHERE constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY') ORDER BY ALL",
     )
     assert keys == [
+        ("creature_drops", "FOREIGN KEY", ["creature_id"]),
+        ("creature_drops", "PRIMARY KEY", ["creature_id", "item_id"]),
+        ("creatures", "PRIMARY KEY", ["creature_id"]),
         ("items", "PRIMARY KEY", ["item_id"]),
         ("quest_items", "FOREIGN KEY", ["quest_id"]),
         ("quest_items", "PRIMARY KEY", ["quest_id", "item_id", "role"]),
@@ -456,6 +463,7 @@ def test_crafts_price_every_reagent_at_the_cheaper_source(filled: Settings) -> N
         "recipe_reagents.item_id": 2,
         "recipe_items.item_id": 1,
         "quest_items.item_id": 0,
+        "creature_drops.item_id": 0,
     }
     assert result["counts"]["recipes"] == 3
     assert result["counts"]["recipe_reagents"] == 4
@@ -531,3 +539,49 @@ def test_quests_and_what_they_ask_for(filled: Settings) -> None:
     # Das unbekannte Ding steht in keiner Item-Liste: gezaehlt, nicht gescheitert.
     assert result["dangling"]["quest_items.item_id"] == 1
 
+
+CREATURE_LINES = (
+    # Ein Wolf mit drei Fundorten, zwei davon in Durotar. Den Stoff laesst er laut Forever
+    # fallen, das Schwert laut Classic - und einmal steht der Stoff doppelt da.
+    '{"id":10,"name":"Prairie Wolf","minLevel":5,"maxLevel":6,"rare":false,"rareElite":false,"boss":false,'
+    '"instanceMapId":null,"url":"https://example.invalid/npc/10","locations":['
+    '{"uiMapId":1411,"zone":"Durotar","x":40.0,"y":20.0,"seenInForever":true},'
+    '{"uiMapId":1411,"zone":"Durotar","x":44.0,"y":30.0,"seenInForever":true},'
+    '{"uiMapId":1413,"zone":"The Barrens","x":10.0,"y":10.0,"seenInForever":false}],'
+    '"drops":[{"itemId":2589,"name":"Linen Cloth","chancePercent":30.5,"source":"seen in WoW Forever","kills":200},'
+    '{"itemId":2589,"name":"Linen Cloth","chancePercent":12.0,"source":"Classic data (CMaNGOS)","kills":null},'
+    '{"itemId":647,"name":"Destiny","chancePercent":0.02,"source":"Classic data (CMaNGOS)","kills":null},'
+    '{"itemId":4242,"name":"Unknown Thing","chancePercent":0,"source":"Classic data (CMaNGOS)","kills":null}]}\n'
+    # Ein Boss in einer Instanz, ohne Fundort.
+    '{"id":20,"name":"Lord Example","minLevel":25,"maxLevel":25,"rare":false,"rareElite":false,"boss":true,'
+    '"instanceMapId":36,"url":null,"locations":[],'
+    '"drops":[{"itemId":647,"name":"Destiny","chancePercent":18.0,"source":"Classic data (CMaNGOS)","kills":null}]}\n'
+    # Der Abzug riss mitten in einer Zeile ab.
+    '{"id":30,"name":"Torn'
+)
+
+
+def test_creatures_and_what_they_drop(filled: Settings) -> None:
+    directory = foreverdb_dump.dump_dir(filled)
+    (directory / foreverdb_dump.CREATURE_DETAILS_FILE).write_text(CREATURE_LINES, encoding="utf-8")
+    (directory / foreverdb_dump.DUNGEONS_FILE).write_text(
+        '{"id":36,"name":"The Deadmines","kind":"dungeon","players":5}\n', encoding="utf-8"
+    )
+    result = db.build(filled)
+
+    assert result["present"]["foreverdb_creatures"] is True
+    assert rows(
+        filled,
+        "SELECT creature_id, name, min_level, max_level, rank, instance, zone, x, y, spots FROM creatures ORDER BY 1",
+    ) == [
+        # Die Zone mit den meisten Fundorten, und deren Mitte.
+        (10, "Prairie Wolf", 5, 6, "normal", None, "Durotar", 42.0, 25.0, 3),
+        (20, "Lord Example", 25, 25, "boss", "The Deadmines", None, None, None, 0),
+    ]
+    # Je Item eine Zeile mit der hoeheren Chance; was nie faellt, steht nicht da.
+    assert rows(filled, "SELECT creature_id, item_id, chance, confirmed, kills FROM creature_drops ORDER BY ALL") == [
+        (10, 647, 0.02, False, None),
+        (10, 2589, 30.5, True, 200),
+        (20, 647, 18.0, False, None),
+    ]
+    assert result["dangling"]["creature_drops.item_id"] == 0

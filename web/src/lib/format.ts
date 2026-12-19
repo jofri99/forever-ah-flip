@@ -63,6 +63,11 @@ export function formatDays(days: number): string {
   return days < 0.1 ? "< 0.1 d" : `${days.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} d`
 }
 
+/** Eine Menge oder Chance, so genau wie noetig: "0.02", "2.5", "30". */
+export function formatAmount(value: number): string {
+  return value.toLocaleString(LOCALE, { maximumFractionDigits: value < 10 ? 2 : value < 100 ? 1 : 0 })
+}
+
 /** Ein Verhaeltnis mit einer Nachkommastelle: 2.8 */
 export function formatRatio(value: number): string {
   return value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })

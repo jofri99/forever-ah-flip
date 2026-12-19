@@ -1,4 +1,4 @@
-import type { Craft, CraftReagent, MarketRow, QuestNeed, SeriesPoint, VendorFlip } from "./types"
+import type { Craft, CraftReagent, MarketRow, Mob, QuestNeed, SeriesPoint, VendorFlip } from "./types"
 
 /** Bausteine fuer die Tests: eine vollstaendige Zeile, von der nur das Noetige genannt wird. */
 
@@ -99,6 +99,21 @@ export function reagent(
     vendor: null,
     zone: null,
     n_vendors: null,
+    ...partial,
+  }
+}
+
+export function mob(partial: Partial<Mob> & Pick<Mob, "creature_id">): Mob {
+  return {
+    name: `Mob ${partial.creature_id}`,
+    min_level: 30,
+    max_level: 31,
+    rank: "normal",
+    instance: null,
+    zone: null,
+    x: null,
+    y: null,
+    spots: 0,
     ...partial,
   }
 }

@@ -92,6 +92,8 @@ export interface Meta {
   item_vendors?: number | null
   /** Zahl der Zeilen in quest_items.parquet - oder null ohne Abzug der Quests. */
   quest_items?: number | null
+  /** Zahl der Gegner, deren Beute im Auktionshaus steht - oder null ohne Abzug der Gegner. */
+  mobs?: number | null
   /** Zahl der Preisstufen in ladder.parquet - oder null ohne aktuellen Stand von Blizzard. */
   ladder?: number | null
   /** Von wann der aktuelle Stand ist, aus dem Preisleiter und Marktpreise stammen. */
@@ -231,6 +233,34 @@ export interface QuestNeed {
   required_level: number | null
   side: "h" | "both"
   zone: string | null
+  /** In Forever gesehen, nicht nur aus Classic uebernommen. */
+  confirmed: boolean
+}
+
+/** Eine Zeile aus mobs.parquet: ein Gegner, dessen Beute im Auktionshaus steht. */
+export interface Mob {
+  creature_id: number
+  name: string
+  min_level: number | null
+  max_level: number | null
+  /** rare erscheint selten, boss einmal je Instanz: beides farmt man nicht am Stueck. */
+  rank: "normal" | "rare" | "boss"
+  /** Name der Instanz, wenn er in einer steht. */
+  instance: string | null
+  /** Wo die meisten bekannten Fundorte liegen, und deren Mitte in Prozent der Karte. */
+  zone: string | null
+  x: number | null
+  y: number | null
+  /** Zahl der bekannten Fundorte. */
+  spots: number
+}
+
+/** Eine Zeile aus mob_drops.parquet: eine Beute eines Gegners, die im Auktionshaus steht. */
+export interface MobDrop {
+  creature_id: number
+  item_id: number
+  /** Drop-Chance in Prozent. */
+  chance: number
   /** In Forever gesehen, nicht nur aus Classic uebernommen. */
   confirmed: boolean
 }

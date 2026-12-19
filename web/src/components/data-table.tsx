@@ -22,8 +22,13 @@ export interface DataColumn<T> {
 interface DataTableProps<T> {
   rows: T[]
   columns: DataColumn<T>[]
-  /** Das Item, das eine Zeile auswaehlt. */
+  /** Das Item, das eine Zeile auswaehlt - oder mit `selection` irgendeine Nummer, die sie benennt. */
   itemOf: (row: T) => number
+  /**
+   * Eine eigene Auswahl statt der des Items in der Seitenleiste: fuer Tabellen, deren
+   * Zeilen keine Items sind.
+   */
+  selection?: { selected: number | null; onSelect: (id: number) => void; onOpen?: (id: number) => void }
   /** Eindeutig je Zeile, wo mehrere Zeilen dasselbe Item zeigen. */
   rowId?: (row: T) => string
   initialSort: Sort
@@ -41,6 +46,7 @@ export function DataTable<T>({
   rows,
   columns,
   itemOf,
+  selection,
   rowId,
   initialSort,
   minWidth,
@@ -74,14 +80,22 @@ export function DataTable<T>({
       getKey={(row) => String(itemOf(row))}
       getRowId={rowId}
       sort={sort}
-      selectedKey={route.id != null ? String(route.id) : null}
+      selectedKey={
+        selection
+          ? selection.selected != null
+            ? String(selection.selected)
+            : null
+          : route.id != null
+            ? String(route.id)
+            : null
+      }
       onSort={(key) =>
         setSort((current) =>
           nextSort(current, key, columns.find((column) => column.key === key)?.text ?? false),
         )
       }
-      onSelect={(key, byKeyboard) => select(Number(key), byKeyboard)}
-      onOpen={(key) => open(Number(key))}
+      onSelect={(key, byKeyboard) => (selection ? selection.onSelect(Number(key)) : select(Number(key), byKeyboard))}
+      onOpen={(key) => (selection ? selection.onOpen?.(Number(key)) : open(Number(key)))}
       isDim={isDim}
       minWidth={minWidth}
       emptyText={emptyText}
